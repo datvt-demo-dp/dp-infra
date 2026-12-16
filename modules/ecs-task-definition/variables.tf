@@ -27,11 +27,16 @@ variable "memory" {
 
 variable "cpu_architecture" {
   description = <<-EOT
-    ARM64 or X86_64. ARM64 Fargate is about 20% cheaper and every image here is
-    built for both, so ARM64 is the default.
+    ARM64 or X86_64. ARM64 Fargate is about 20% cheaper, but the pipeline and
+    dbt repositories build their images for amd64 only -- a GitHub-hosted runner
+    is amd64, and building arm64 there means QEMU emulation, which for images
+    that compile Python wheels is slow enough to matter. An ARM64 task
+    definition pulling an amd64 image fails at start with "exec format error",
+    so the default follows what is actually built. To use ARM64, add
+    `platforms: linux/arm64` to the build steps in both repositories first.
   EOT
   type        = string
-  default     = "ARM64"
+  default     = "X86_64"
 
   validation {
     condition     = contains(["ARM64", "X86_64"], var.cpu_architecture)

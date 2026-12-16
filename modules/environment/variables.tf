@@ -59,9 +59,12 @@ variable "enable_execute_command" {
 }
 
 variable "cpu_architecture" {
-  description = "ARM64 or X86_64 for every task. ARM64 is about 20% cheaper."
+  description = <<-EOT
+    ARM64 or X86_64 for every task. ARM64 is about 20% cheaper, but it has to
+    match what CI builds: see modules/ecs-task-definition/variables.tf.
+  EOT
   type        = string
-  default     = "ARM64"
+  default     = "X86_64"
 }
 
 variable "container_insights" {
