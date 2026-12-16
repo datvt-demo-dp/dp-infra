@@ -9,8 +9,14 @@ concurrency:
   group: apply-prod
   cancel-in-progress: false
 
+# A caller cannot grant a reusable workflow more than it holds itself, so these
+# must be at least what `deploy.yml`'s job asks for. Declaring only
+# `contents: read` here fails the run before a single step executes, with the
+# reusable workflow requesting `id-token: write` and being allowed
+# `id-token: none`.
 permissions:
   contents: read
+  id-token: write
 
 jobs:
   apply:
