@@ -32,6 +32,18 @@ resource "aws_vpc" "this" {
   tags = merge(var.tags, { Name = "${var.name_prefix}-vpc" })
 }
 
+# AWS creates a default security group with every VPC that allows all traffic
+# between anything attached to it, and nothing here ever uses it. Adopting it
+# with no rules means that if something is ever launched without an explicit
+# security group -- the one case where AWS silently falls back to this one --
+# it gets no connectivity instead of open connectivity. It creates nothing: the
+# group already exists, this only empties it.
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
+
+  tags = merge(var.tags, { Name = "${var.name_prefix}-default-do-not-use" })
+}
+
 resource "aws_internet_gateway" "this" {
   vpc_id = aws_vpc.this.id
 

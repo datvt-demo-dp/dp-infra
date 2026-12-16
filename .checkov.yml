@@ -59,3 +59,94 @@ skip-check:
   # an `ecs:cluster` condition.
   - CKV_AWS_355  # IAM policy with a resource wildcard
   - CKV_AWS_290  # IAM policy allows write without a constraint
+  - CKV_AWS_356  # "*" resource for restrictable actions
+
+  # Checkov's graph checks cannot follow `for_each = aws_s3_bucket.this`, so it
+  # reports two of the three buckets as having no public access block. All three
+  # do -- modules/s3-buckets/main.tf line 53 attaches one to every bucket in the
+  # map, and the bucket policies additionally deny non-TLS access.
+  - CKV2_AWS_6   # S3 bucket has a public access block
+
+  # Likewise for security groups: each one here is consumed by a *different*
+  # module through a variable, which the graph does not traverse, so it reports
+  # them as attached to nothing.
+  - CKV2_AWS_5   # security group attached to a resource
+
+  # Secrets hold a Snowflake private key, a Discord webhook and database
+  # credentials. Rotating any of them automatically means Lambda code that knows
+  # how to re-key Snowflake and redeploy the consumers; until that exists,
+  # rotation is a manual runbook step (RUNBOOK.md), not an unimplemented one.
+  - CKV2_AWS_57  # Secrets Manager automatic rotation
+  - CKV_AWS_149  # Secrets Manager secret encrypted with a CMK
+
+  # The alerts Lambda forwards SNS messages to a Discord webhook. It has no VPC
+  # (it needs the public internet and nothing inside the VPC), no DLQ (a lost
+  # alert is re-sent by the alarm's next state change), no reserved concurrency
+  # (the alarm set cannot produce a burst worth capping), no X-Ray and no code
+  # signing. Its only environment variable is the webhook's secret ARN, not the
+  # webhook.
+  - CKV_AWS_115  # Lambda concurrency limit
+  - CKV_AWS_116  # Lambda dead letter queue
+  - CKV_AWS_117  # Lambda inside a VPC
+  - CKV_AWS_173  # Lambda environment variable encryption
+  - CKV_AWS_272  # Lambda code signing
+  - CKV_AWS_50   # Lambda X-Ray tracing
+
+  # SNS topic encryption needs a CMK, as above. The topic carries CloudWatch
+  # alarm names and states, nothing from the data itself.
+  - CKV_AWS_26   # SNS topic encrypted
+
+  # Single-AZ, no enhanced monitoring, no Performance Insights CMK, no IAM
+  # database authentication. This is a db.t4g.micro holding simulated data that
+  # `dataplatform-seed` can regenerate; the ingestion path authenticates with
+  # the password in Secrets Manager because dlt's replication connection needs
+  # a password, and IAM auth tokens expire after 15 minutes, which a long-lived
+  # replication connection does not survive.
+  - CKV_AWS_157  # RDS Multi-AZ
+  - CKV_AWS_118  # RDS enhanced monitoring
+  - CKV_AWS_354  # RDS Performance Insights encrypted with a CMK
+  - CKV_AWS_161  # RDS IAM authentication
+
+  # Checkov wants `ca_cert_identifier` pinned to prove TLS in transit. TLS is
+  # enforced by `rds.force_ssl = 1` in the parameter group instead, which the
+  # check does not look at; pinning the CA means a manual change every time AWS
+  # rotates it.
+  - CKV2_AWS_69  # RDS encryption in transit
+
+  # Deletion protection follows `allow_destructive_operations`: off in nonprod
+  # on purpose, so the environment can be torn down and rebuilt, and on in prod.
+  # Checkov sees only the nonprod value.
+  - CKV_AWS_293  # database deletion protection
+  - CKV_AWS_150  # load balancer deletion protection
+
+  # Retention is 30 days, not the year checkov asks for, and the task-log bucket
+  # expires at 90. A year of logs costs more than the compute that wrote them.
+  - CKV_AWS_338  # CloudWatch log retention of at least a year
+
+  # Versioning is on for dbt-artifacts, which holds the manifests slim CI defers
+  # against. dlt-staging and the log bucket are deliberately not versioned: both
+  # expire by lifecycle rule, and versioning a bucket whose objects are deleted
+  # on a 14-day timer just means paying for them twice.
+  - CKV_AWS_21   # S3 versioning
+
+  # Container Insights is per-metric billing on a cluster whose services are
+  # counted in single digits; CloudWatch alarms on RunningTaskCount cover what
+  # it would be used for.
+  - CKV_AWS_65   # ECS Container Insights
+
+  # Flow logs need a log group or bucket of their own and are priced per GB
+  # ingested. Nothing here would read them.
+  - CKV2_AWS_11  # VPC flow logging
+
+  # Public IPs on Fargate tasks are the no-NAT trade-off recorded above, and
+  # `map_public_ip_on_launch` is what makes it work.
+  - CKV_AWS_130  # subnet assigns a public IP by default
+
+  # The HTTP listener/target group pair is the same no-certificate decision as
+  # CKV_AWS_2 above; this check reports it a second time, per target group.
+  - CKV_AWS_378  # load balancer uses HTTP
+
+  # `aws_availability_zones` is filtered to `available` zones and the module
+  # takes the first two. If AWS adds a zone, the subnet set does not change,
+  # because the count is fixed at two rather than derived from the data source.
+  - CKV_AWS_394  # availability zone data source pins zone identity

@@ -46,13 +46,23 @@ jobs:
 
       # A module that is never called by a root is never validated by the loop
       # above, and would rot unnoticed.
+      # A module is only reusable if it validates by itself, so each one gets its
+      # own `init`. Without a shared plugin cache that means 15 copies of the
+      # ~700 MB AWS provider and the runner fills its disk partway through --
+      # which is how this first failed, with "Error while installing
+      # hashicorp/aws v6.75.0: write". The cache directory has to exist before
+      # Terraform will use it.
       - name: Validate every module on its own
+        env:
+          TF_PLUGIN_CACHE_DIR: ${{ runner.temp }}/terraform-plugin-cache
         run: |
           set -euo pipefail
+          mkdir -p "${TF_PLUGIN_CACHE_DIR}"
           for module in modules/*/; do
             echo "::group::${module}"
             terraform -chdir="${module}" init -backend=false -input=false
             terraform -chdir="${module}" validate
+            rm -rf "${module}/.terraform"
             echo "::endgroup::"
           done
 

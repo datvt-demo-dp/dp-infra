@@ -152,9 +152,27 @@ data "aws_iam_policy_document" "task" {
     }
   }
 
+  # Task ARNs carry a random id generated at run time, so they cannot be named
+  # in advance; the cluster condition is what actually bounds these, to this
+  # environment's cluster.
   statement {
     sid       = "WatchPipelineTasks"
-    actions   = ["ecs:DescribeTasks", "ecs:ListTasks", "ecs:DescribeTaskDefinition"]
+    actions   = ["ecs:DescribeTasks", "ecs:ListTasks"]
+    resources = ["*"]
+
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [var.ecs_cluster_arn]
+    }
+  }
+
+  # ecs:DescribeTaskDefinition takes no resource and supports no condition key
+  # at all -- AWS does not offer a way to narrow it. It is read-only over task
+  # definitions, which hold no secret values, only the ARNs of secrets.
+  statement {
+    sid       = "ReadTaskDefinitions"
+    actions   = ["ecs:DescribeTaskDefinition"]
     resources = ["*"]
   }
 

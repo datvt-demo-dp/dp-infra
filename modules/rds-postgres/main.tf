@@ -49,6 +49,17 @@ resource "aws_db_parameter_group" "this" {
     apply_method = "pending-reboot"
   }
 
+  # Refuse any connection that is not over TLS. The DSN travels to every Fargate
+  # task through Secrets Manager, and the replication stream carries the whole
+  # table content, so this is the one parameter here that is about secrecy
+  # rather than about replication working at all. `pending-reboot` because
+  # Postgres cannot start requiring TLS on connections it has already accepted.
+  parameter {
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
+  }
+
   parameter {
     name         = "max_replication_slots"
     value        = "10"
