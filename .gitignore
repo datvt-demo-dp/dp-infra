@@ -1,0 +1,33 @@
+# Terraform
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+tfplan
+*.tfplan
+.build/
+
+# Backend configuration carries the account id.
+backend.hcl
+
+# Keys and secrets. Never.
+.keys/
+*.p8
+*.pem
+*.pub
+!**/*.pub.example
+.env
+.env.*
+!.env.example
+
+# Local overrides
+*.auto.tfvars
+!example.auto.tfvars

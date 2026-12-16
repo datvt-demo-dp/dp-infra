@@ -1,0 +1,239 @@
+# data-platform-infra
+
+Terraform for the AWS and Snowflake sides of the data platform.
+
+| Repository | Holds |
+| --- | --- |
+| **`data-platform-infra`** | this repository |
+| [`data-platform-pipelines`](https://github.com/il-demo-datvt/data-platform-pipelines) | dlt ingestion, mock sources, Airflow DAGs |
+| [`data-platform-dbt`](https://github.com/il-demo-datvt/data-platform-dbt) | dbt models, tests, the dbt-runner image |
+
+## What it builds
+
+```
+                 GitHub Actions ──OIDC──► data-platform-terraform (plan/apply)
+                                └─OIDC──► <env>-github-deploy     (swap images)
+
+┌──────────────────────── AWS, one VPC per environment ─────────────────────────┐
+│  ALB :80   ──► airflow-api      (Fargate)                                     │
+│  ALB :3000 ──► metabase         (Fargate)                                     │
+│                airflow-core     (Fargate: scheduler + dag-processor           │
+│                                  + triggerer in one task)                     │
+│                mock-ads-api     (Fargate, private DNS, no load balancer)      │
+│                  │                                                            │
+│                  │ EcsRunTaskOperator, deferrable                             │
+│                  ├──► <env>-ingestion    dlt: CDC and the advertising API     │
+│                  ├──► <env>-dbt-runner   dbt build                            │
+│                  └──► <env>-appdb-seeder simulated source activity            │
+│                                                                               │
+│  RDS Postgres (private subnets, rds.logical_replication=1)                    │
+│    appdb · airflow · metabase                                                  │
+│  S3: dlt-staging · dbt-artifacts · airflow      Secrets Manager                │
+│  SNS ──► Lambda ──► Discord                     CloudWatch Logs + alarms       │
+└───────────────────────────────────────┬───────────────────────────────────────┘
+                                        │ storage integration, no access key
+┌───────────────────────── Snowflake, one database per environment ─────────────┐
+│  NONPROD / PROD                                                               │
+│    LANDING → RAW_HISTORY + SNAPSHOTS → STAGING → INTERMEDIATE → MARTS         │
+│  Warehouses: *_LOADING_WH · *_TRANSFORMING_WH · *_REPORTING_WH                │
+│  Roles:      *_LOADER · *_TRANSFORMER · *_REPORTER · *_ADMIN                  │
+│  Users:      SVC_DLT_* · SVC_DBT_* · SVC_METABASE_*   (key-pair only)         │
+│  Resource monitor caps the monthly credits                                     │
+└───────────────────────────────────────────────────────────────────────────────┘
+```
+
+## Layout
+
+```
+bootstrap/     run once per account: state bucket, GitHub OIDC provider,
+               the Terraform role. Its own state is a local file, because a
+               state bucket cannot bootstrap itself.
+modules/
+  network/                       VPC, subnets, security groups, S3 endpoint
+  alb/                           one load balancer, a listener per UI
+  rds-postgres/                  one instance, three logical databases
+  ecs-cluster/                   cluster, log group, GHCR credentials,
+                                 execution role
+  ecs-task-definition/           reusable; Terraform owns the shape, deploys
+                                 own the image
+  fargate-service/               service, target group, listener, Cloud Map
+  airflow/                       api-server + core, the init task, task role
+  metabase/                      service and its application database
+  s3-buckets/                    three buckets, TLS-only, lifecycle
+  secrets/                       placeholders Terraform never sees the value of
+  alerts/                        SNS, the Discord forwarder, the RDS alarms
+  iam-github-oidc/               per-environment deploy role
+  snowflake-environment/         database, schemas, warehouses, roles, users
+  snowflake-storage-integration/ S3 access with no key in existence
+  scale-schedule/                idle the always-on services out of hours
+  environment/                   composes all of the above into one environment
+envs/nonprod/  envs/prod/        thin callers; the difference is terraform.tfvars
+local/                           a subset, against Floci, on a laptop
+scripts/                         key pairs, secrets, running a task by hand
+```
+
+`envs/nonprod` and `envs/prod` call the same `modules/environment` with
+different variable values. That is the point: "nonprod behaves like prod" is
+checkable by diffing two `terraform.tfvars` files rather than by reading two
+diverging configurations.
+
+## The decisions worth arguing about
+
+**No NAT gateway.** Fargate tasks run in public subnets with public IPs and
+security groups that allow no inbound traffic except from the load balancer. A
+NAT gateway would cost more per month than every other resource in an
+environment put together, to buy an egress path these tasks do not need. The
+database is in private subnets with no route out at all.
+
+**One RDS instance, three databases.** `appdb`, `airflow` and `metabase`.
+Three instances would be tidier and cost three times as much; the separation
+that matters is by database and by role, not by instance.
+
+**Terraform owns the task definition's shape; deploys own the image.** Every
+`aws_ecs_task_definition` sets `ignore_changes = [container_definitions]`, and
+every `aws_ecs_service` ignores `task_definition`. A deploy from an application
+repository reads the live definition, swaps only the image and re-registers, so
+Terraform keeps owning cpu, memory, roles, secrets and logging without fighting
+it. Airflow launches tasks by family name, so it always gets the newest
+revision and is never redeployed for a model or pipeline change.
+
+**Secrets are created empty.** Terraform creates each secret, seeds it with
+`replace-me`, and then ignores the value. The real value is written once by
+`scripts/set-secret.sh`. A Terraform state file is not an encrypted secret
+store, however carefully the bucket is configured. The exceptions are the values
+Terraform generates itself — the RDS password, the Airflow Fernet key, the mock
+API key — which are in state because they have to be, and which the runbook says
+to rotate out of band.
+
+**Key-pair authentication for every Snowflake identity.** No passwords
+anywhere. Snowflake has been phasing out single-factor password authentication
+for service users, and a password in a secret store is replayable by anybody who
+reads it.
+
+**No TLS.** The load balancer is HTTP, because there is no custom domain and
+therefore no certificate, and Airflow runs with `SimpleAuthManager` with every
+user an admin. `allowed_ingress_cidrs` is therefore the *entire* access control
+on both UIs. It ships as `0.0.0.0/0` so the first apply works; narrow it to your
+own address before that apply, not after. This is the platform's known weak
+point and it is stated rather than hidden — see `.checkov.yml`, where the
+corresponding checks are skipped with this reason attached.
+
+## Getting it running
+
+Tomorrow's sequence is in [RUNBOOK.md](RUNBOOK.md), in order, with the commands.
+In outline:
+
+```bash
+make keys                       # Snowflake key pairs; prints what to paste where
+make bootstrap                  # once per AWS account
+cp envs/nonprod/backend.hcl.example envs/nonprod/backend.hcl   # then fill it in
+make init ENV=nonprod
+make plan ENV=nonprod
+make apply ENV=nonprod
+make airflow-init ENV=nonprod       # creates the databases, migrates Airflow
+make init-replication ENV=nonprod   # publication, slot, initial snapshot
+```
+
+## Local development
+
+```bash
+make local        # start Floci and apply the local configuration
+make local-destroy && make local-down
+```
+
+**What this proves, and what it does not.** Floci emulates the AWS API locally,
+and `local/` applies the network, bucket, secret, cluster and task-definition
+modules against it — 69 resources, including a task definition that can be read
+back and checked. That catches a mistake in the networking or the IAM wiring in
+seconds instead of eight minutes into a real apply.
+
+It does not cover Snowflake, RDS, the load balancer, the services or the Lambda.
+There is no local Snowflake, and stubbing one would prove nothing; the rest need
+Docker-backed emulation whose behaviour varies by Floci version. The scope is
+declared at the top of `local/main.tf` and in its `what_this_proves` output
+rather than left for someone to discover.
+
+The containers themselves run locally through the compose stack in the
+pipelines repository, which is the more useful half of local development: the
+same image, run the same way, with a real Postgres behind it.
+
+## Checks
+
+| Check | Command | What it catches |
+| --- | --- | --- |
+| Formatting | `make fmt-check` | drift in style |
+| Validation | `make validate` | syntax, references, types — every root **and** every module on its own |
+| tflint | `make lint` | deprecated arguments, unused declarations, bad naming |
+| checkov | `make security` | misconfiguration, against `.checkov.yml`'s documented skips |
+| Floci | `make local` | that the modules actually create what they describe |
+| Plan | CI, on every pull request | what a change would do to each real environment |
+| Drift | CI, weekly | that the real infrastructure still matches the code |
+
+Validating each module standalone matters because a module not called by any
+root is never reached by the roots' validation, and would rot unnoticed.
+
+The weekly drift check is not there to prevent drift — this platform
+deliberately changes task definitions outside Terraform — but to notice it. An
+empty plan every Monday is the only evidence that the `ignore_changes`
+boundaries are drawn where they are meant to be.
+
+## CI/CD
+
+```
+feature/* ──PR──► nonprod ──(merge: apply nonprod)──► PR ──► main ──(merge: apply prod)
+```
+
+A pull request runs format, validate, tflint and checkov, then plans **both**
+environments and posts each plan as a comment it updates in place. A merge runs
+plan and apply as two steps over one saved plan file, so the apply does exactly
+what the plan said. `prod` is a GitHub Environment with a required reviewer, so
+the apply waits for a human.
+
+The Snowflake private key is written to a file from a secret and deleted
+afterwards, never passed as a variable: a variable's value appears in the plan
+output and, with debug logging on, in the job log.
+
+### Secrets and variables
+
+Repository secrets, on the infra repository:
+
+| Name | What |
+| --- | --- |
+| `AWS_TERRAFORM_ROLE_ARN` | from `bootstrap`'s output |
+| `AWS_OIDC_PROVIDER_ARN` | from `bootstrap`'s output |
+| `SNOWFLAKE_TERRAFORM_PRIVATE_KEY` | the whole PKCS#8 PEM |
+| `SNOWFLAKE_ORGANIZATION_NAME`, `SNOWFLAKE_ACCOUNT_NAME` | the two halves of the account identifier |
+| `SNOWFLAKE_DLT_PUBLIC_KEY`, `SNOWFLAKE_DBT_PUBLIC_KEY`, `SNOWFLAKE_METABASE_PUBLIC_KEY` | PEM bodies, no header lines |
+| `DISCORD_WEBHOOK_URL` | the alert channel |
+
+Repository variables:
+
+| Name | What |
+| --- | --- |
+| `TF_STATE_BUCKET` | from `bootstrap`'s output |
+| `AWS_REGION` | defaults to `ap-southeast-1` |
+| `ALLOWED_INGRESS_CIDR` | **narrow this** |
+
+## What it costs
+
+Per environment, per month, at `ap-southeast-1` list prices:
+
+| | nonprod | prod |
+| --- | --- | --- |
+| RDS `db.t4g.micro` / `small` | $12 | $24 |
+| ALB | $17 | $17 |
+| Airflow (api 0.5 vCPU + core 1 vCPU) | $35 | $35 |
+| Metabase (1 vCPU) | $18 | $18 |
+| mock-ads-api (0.25 vCPU) | $4 | $4 |
+| S3, CloudWatch, Secrets Manager, Lambda | $4 | $6 |
+| **Always on** | **$90** | **$104** |
+| With the out-of-hours schedule | **$42** | — |
+
+Roughly **$146/month** for both with nonprod idled out of hours, against $194
+without, excluding Snowflake credits. The Snowflake side is capped separately by
+a resource monitor per environment — 30 credits in nonprod, 70 in prod — which
+warns at 60% and 80%, refuses new queries at 95% and kills running ones at 100%.
+
+Three choices do most of that work: no NAT gateway (−$35/environment), ARM64
+Fargate everywhere (−20% on compute), and `auto_suspend = 60` on every
+warehouse.

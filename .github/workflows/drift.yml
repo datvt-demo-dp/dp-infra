@@ -1,0 +1,92 @@
+# A weekly check that the real infrastructure still matches the code.
+#
+# Drift is inevitable on a platform where deploys deliberately change task
+# definitions outside Terraform, and the point of this is not to prevent it but
+# to notice it: an empty plan every Monday is the only evidence that the
+# `ignore_changes` boundaries are drawn where they are supposed to be.
+name: Drift
+
+on:
+  schedule:
+    - cron: "0 1 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: Plan ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [nonprod, prod]
+    defaults:
+      run:
+        working-directory: envs/${{ matrix.environment }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.5"
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+          role-session-name: tf-drift-${{ matrix.environment }}-${{ github.run_id }}
+
+      - name: Write the Snowflake key
+        run: |
+          install -m 600 /dev/null snowflake_terraform_key.p8
+          printf '%s' "${{ secrets.SNOWFLAKE_TERRAFORM_PRIVATE_KEY }}" > snowflake_terraform_key.p8
+
+      - name: Init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=${{ vars.AWS_REGION || 'ap-southeast-1' }}"
+
+      - name: Plan
+        id: plan
+        continue-on-error: true
+        env:
+          TF_VAR_github_oidc_provider_arn: ${{ secrets.AWS_OIDC_PROVIDER_ARN }}
+          TF_VAR_state_bucket_arn: arn:aws:s3:::${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_snowflake_organization_name: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}
+          TF_VAR_snowflake_account_name: ${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
+          TF_VAR_snowflake_dlt_public_key: ${{ secrets.SNOWFLAKE_DLT_PUBLIC_KEY }}
+          TF_VAR_snowflake_dbt_public_key: ${{ secrets.SNOWFLAKE_DBT_PUBLIC_KEY }}
+          TF_VAR_snowflake_metabase_public_key: ${{ secrets.SNOWFLAKE_METABASE_PUBLIC_KEY }}
+          TF_VAR_discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TF_VAR_allowed_ingress_cidrs: '["${{ vars.ALLOWED_INGRESS_CIDR }}"]'
+        run: terraform plan -input=false -no-color -detailed-exitcode -lock-timeout=5m
+
+      - name: Delete the key
+        if: always()
+        run: rm -f snowflake_terraform_key.p8
+
+      # `-detailed-exitcode` returns 2 for "there are changes", which is the
+      # whole signal: 0 means no drift, 1 means the plan itself broke.
+      - name: Report drift
+        if: steps.plan.outputs.exitcode == '2'
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          [[ -n "$WEBHOOK" ]] || exit 0
+          jq -n \
+            --arg title "Drift in ${{ matrix.environment }}" \
+            --arg desc "terraform plan is not empty. Something changed outside Terraform, or a committed change was never applied." \
+            --arg url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            '{username: "Terraform", embeds: [{title: $title, description: $desc, url: $url, color: 14918152}]}' \
+            | curl -sS -X POST -H 'Content-Type: application/json' -d @- "$WEBHOOK"
+
+      - name: Fail if the plan broke
+        if: steps.plan.outputs.exitcode == '1'
+        run: exit 1

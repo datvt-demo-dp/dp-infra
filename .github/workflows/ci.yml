@@ -1,0 +1,235 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [nonprod, main]
+  push:
+    branches: [nonprod, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TERRAFORM_VERSION: "1.14.5"
+
+jobs:
+  # Formatting and validation need no credentials at all, so a syntax error or
+  # a bad reference fails in under a minute.
+  validate:
+    name: Format and validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive -diff
+
+      - name: Validate every root
+        run: |
+          set -euo pipefail
+          for directory in bootstrap local envs/nonprod envs/prod; do
+            echo "::group::${directory}"
+            terraform -chdir="${directory}" init -backend=false -input=false
+            terraform -chdir="${directory}" validate
+            echo "::endgroup::"
+          done
+
+      # A module that is never called by a root is never validated by the loop
+      # above, and would rot unnoticed.
+      - name: Validate every module on its own
+        run: |
+          set -euo pipefail
+          for module in modules/*/; do
+            echo "::group::${module}"
+            terraform -chdir="${module}" init -backend=false -input=false
+            terraform -chdir="${module}" validate
+            echo "::endgroup::"
+          done
+
+  lint:
+    name: tflint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: terraform-linters/setup-tflint@v6
+        with:
+          tflint_version: latest
+
+      - name: Install the rule sets
+        run: tflint --init
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Lint
+        run: tflint --recursive --format compact --minimum-failure-severity=warning
+
+  security:
+    name: checkov
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          config_file: .checkov.yml
+          output_format: cli,sarif
+          output_file_path: console,checkov.sarif
+          soft_fail: false
+
+      - if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+
+  # A plan against the real account, posted on the pull request. This is where a
+  # change stops being hypothetical: `validate` says the configuration parses,
+  # the plan says what it would actually do to the environment.
+  plan:
+    name: Plan ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    needs: [validate, lint, security]
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [nonprod, prod]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+          role-session-name: tf-plan-${{ matrix.environment }}-${{ github.run_id }}
+
+      # Written to a file rather than passed as a variable: a variable's value
+      # appears in the plan output and, with debug logging on, in the job log.
+      - name: Write the Snowflake key
+        run: |
+          install -m 600 /dev/null snowflake_terraform_key.p8
+          printf '%s' "${{ secrets.SNOWFLAKE_TERRAFORM_PRIVATE_KEY }}" > snowflake_terraform_key.p8
+        working-directory: envs/${{ matrix.environment }}
+
+      - name: Init
+        working-directory: envs/${{ matrix.environment }}
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=${{ vars.AWS_REGION || 'ap-southeast-1' }}"
+
+      - name: Plan
+        id: plan
+        working-directory: envs/${{ matrix.environment }}
+        continue-on-error: true
+        env:
+          TF_VAR_github_oidc_provider_arn: ${{ secrets.AWS_OIDC_PROVIDER_ARN }}
+          TF_VAR_state_bucket_arn: arn:aws:s3:::${{ vars.TF_STATE_BUCKET }}
+          TF_VAR_snowflake_organization_name: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}
+          TF_VAR_snowflake_account_name: ${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
+          TF_VAR_snowflake_dlt_public_key: ${{ secrets.SNOWFLAKE_DLT_PUBLIC_KEY }}
+          TF_VAR_snowflake_dbt_public_key: ${{ secrets.SNOWFLAKE_DBT_PUBLIC_KEY }}
+          TF_VAR_snowflake_metabase_public_key: ${{ secrets.SNOWFLAKE_METABASE_PUBLIC_KEY }}
+          TF_VAR_discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TF_VAR_allowed_ingress_cidrs: '["${{ vars.ALLOWED_INGRESS_CIDR }}"]'
+        run: |
+          terraform plan -input=false -no-color -lock-timeout=5m -out=tfplan \
+            | tee plan.txt
+          echo "exitcode=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+
+      - name: Delete the key
+        if: always()
+        working-directory: envs/${{ matrix.environment }}
+        run: rm -f snowflake_terraform_key.p8
+
+      - name: Comment the plan
+        uses: actions/github-script@v8
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+        with:
+          script: |
+            const fs = require('fs');
+            const environment = process.env.ENVIRONMENT;
+            const path = `envs/${environment}/plan.txt`;
+            let plan = fs.existsSync(path) ? fs.readFileSync(path, 'utf8') : '(no plan produced)';
+
+            // A GitHub comment caps at 65536 characters; a plan that touches a
+            // whole environment comfortably exceeds it.
+            const limit = 60000;
+            if (plan.length > limit) {
+              plan = plan.slice(0, limit) + `\n\n... truncated; see the job log.`;
+            }
+
+            const marker = `<!-- terraform-plan-${environment} -->`;
+            const body = [
+              marker,
+              `### Terraform plan — \`${environment}\``,
+              '',
+              '<details><summary>Show the plan</summary>',
+              '',
+              '```terraform',
+              plan,
+              '```',
+              '',
+              '</details>',
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((comment) => comment.body.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                ...context.repo, comment_id: existing.id, body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: context.issue.number, body,
+              });
+            }
+
+      - name: Fail if the plan failed
+        if: steps.plan.outputs.exitcode != '0'
+        run: exit 1
+
+  notify:
+    name: Report a failure
+    runs-on: ubuntu-latest
+    needs: [validate, lint, security, plan]
+    if: failure() && github.event_name == 'push'
+    steps:
+      - name: Post to Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          [[ -n "$WEBHOOK" ]] || { echo "No webhook configured."; exit 0; }
+          jq -n \
+            --arg title "infra CI failed on ${{ github.ref_name }}" \
+            --arg url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            '{username: "GitHub", embeds: [{title: $title, url: $url, color: 14042960}]}' \
+            | curl -sS -X POST -H 'Content-Type: application/json' -d @- "$WEBHOOK"

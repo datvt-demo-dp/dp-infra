@@ -1,0 +1,61 @@
+# Checkov runs in CI over the modules and both environment roots.
+#
+# The skips below are decisions, not noise suppression: each one is a control
+# this platform deliberately does not implement, and the reason is given. A skip
+# without a reason is how a security scan becomes a formality.
+framework:
+  - terraform
+
+directory:
+  - modules
+  - envs
+  - bootstrap
+
+quiet: true
+compact: true
+
+skip-check:
+  # No KMS customer-managed keys anywhere. SSE-S3, RDS's default encryption and
+  # Secrets Manager's default key are all AES-256 at rest; a CMK adds key
+  # rotation control and about $1/month per key, and this platform has no
+  # compliance requirement that asks for it.
+  - CKV_AWS_19   # S3 encrypted with CMK
+  - CKV_AWS_145  # S3 encrypted with KMS
+  - CKV_AWS_158  # CloudWatch log group encrypted with CMK
+  - CKV_AWS_227  # ECS/RDS encrypted with CMK
+  - CKV_AWS_304  # Secrets Manager encrypted with CMK
+  - CKV_AWS_337  # Secrets Manager key rotation
+
+  # No access logging on S3 or the load balancer: it needs another bucket, and
+  # the request log of a two-user demo platform would be read by nobody.
+  - CKV_AWS_18   # S3 access logging
+  - CKV_AWS_91   # ALB access logging
+
+  # No WAF. The load balancer is already restricted to an allow-listed CIDR,
+  # which is a tighter control than any rule set, and a WAF web ACL costs more
+  # per month than the load balancer.
+  - CKV2_AWS_28  # ALB protected by WAF
+
+  # HTTP, not HTTPS. There is no custom domain and therefore no certificate.
+  # This is the platform's known weak point; it is why `allowed_ingress_cidrs`
+  # exists and why the README says to narrow it.
+  - CKV_AWS_2    # ALB listener uses HTTPS
+  - CKV_AWS_103  # ALB uses TLS 1.2
+  - CKV2_AWS_20  # HTTP redirected to HTTPS
+
+  # Fargate tasks run in public subnets with public IPs and no inbound rules,
+  # because the alternative is a NAT gateway that costs more per month than
+  # everything else in the environment together. See modules/network/main.tf.
+  - CKV_AWS_333  # ECS service does not assign a public IP
+
+  # Cross-region replication and PITR on the state bucket. Versioning plus a
+  # 90-day non-current expiry is the recovery path here.
+  - CKV_AWS_144  # S3 cross-region replication
+  - CKV2_AWS_62  # S3 event notifications
+
+  # The IAM wildcards that remain are the ones AWS requires:
+  # `ecs:RegisterTaskDefinition` and `ecs:DescribeTasks` cannot be scoped to a
+  # resource. Every other statement in iam-github-oidc is scoped by ARN or by
+  # an `ecs:cluster` condition.
+  - CKV_AWS_355  # IAM policy with a resource wildcard
+  - CKV_AWS_290  # IAM policy allows write without a constraint

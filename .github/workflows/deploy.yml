@@ -1,0 +1,97 @@
+name: Apply
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: Apply ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    # The GitHub Environment is where the approval lives: `prod` is configured
+    # with a required reviewer, so a merge to main opens an apply that waits.
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: envs/${{ inputs.environment }}
+    env:
+      TF_VAR_github_oidc_provider_arn: ${{ secrets.AWS_OIDC_PROVIDER_ARN }}
+      TF_VAR_state_bucket_arn: arn:aws:s3:::${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_snowflake_organization_name: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}
+      TF_VAR_snowflake_account_name: ${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
+      TF_VAR_snowflake_dlt_public_key: ${{ secrets.SNOWFLAKE_DLT_PUBLIC_KEY }}
+      TF_VAR_snowflake_dbt_public_key: ${{ secrets.SNOWFLAKE_DBT_PUBLIC_KEY }}
+      TF_VAR_snowflake_metabase_public_key: ${{ secrets.SNOWFLAKE_METABASE_PUBLIC_KEY }}
+      TF_VAR_discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+      TF_VAR_allowed_ingress_cidrs: '["${{ vars.ALLOWED_INGRESS_CIDR }}"]'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.14.5"
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+          role-session-name: tf-apply-${{ inputs.environment }}-${{ github.run_id }}
+
+      - name: Write the Snowflake key
+        run: |
+          install -m 600 /dev/null snowflake_terraform_key.p8
+          printf '%s' "${{ secrets.SNOWFLAKE_TERRAFORM_PRIVATE_KEY }}" > snowflake_terraform_key.p8
+
+      - name: Init
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="region=${{ vars.AWS_REGION || 'ap-southeast-1' }}"
+
+      # Planned and applied as two steps over one saved plan, so the apply does
+      # exactly what the plan said -- not whatever the state looks like a minute
+      # later.
+      - name: Plan
+        run: terraform plan -input=false -lock-timeout=5m -out=tfplan
+
+      - name: Apply
+        run: terraform apply -input=false -lock-timeout=5m -auto-approve tfplan
+
+      - name: Delete the key
+        if: always()
+        run: rm -f snowflake_terraform_key.p8
+
+      - name: Summarise
+        if: success()
+        run: |
+          {
+            echo "### ${{ inputs.environment }} applied"
+            echo
+            echo '| Output | Value |'
+            echo '| --- | --- |'
+            terraform output -json \
+              | jq -r 'to_entries[] | select(.value.sensitive | not)
+                       | "| \(.key) | \(.value.value | tostring | .[0:120]) |"'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report a failure
+        if: failure()
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          [[ -n "$WEBHOOK" ]] || exit 0
+          jq -n \
+            --arg title "terraform apply failed: ${{ inputs.environment }}" \
+            --arg url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            '{username: "Terraform", embeds: [{title: $title, url: $url, color: 14042960}]}' \
+            | curl -sS -X POST -H 'Content-Type: application/json' -d @- "$WEBHOOK"

@@ -1,0 +1,20 @@
+name: Apply nonprod
+
+on:
+  push:
+    branches: [nonprod]
+  workflow_dispatch:
+
+concurrency:
+  group: apply-nonprod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: nonprod
+    secrets: inherit
