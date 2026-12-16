@@ -183,6 +183,13 @@ boundaries are drawn where they are meant to be.
 feature/* ──PR──► nonprod ──(merge: apply nonprod)──► PR ──► main ──(merge: apply prod)
 ```
 
+> **The prod approval gate is not active.** Required reviewers, branch
+> protection and rulesets are all paid features for private repositories, and
+> this organization is on the free plan — GitHub refuses them with HTTP 403 or
+> 422. The workflows are written as though the gate exists, because it should;
+> `RUNBOOK.md` step 4 sets out the three ways to make it real. Until then a
+> merge to `main` applies to production unreviewed.
+
 A pull request runs format, validate, tflint and checkov, then plans **both**
 environments and posts each plan as a comment it updates in place. A merge runs
 plan and apply as two steps over one saved plan file, so the apply does exactly

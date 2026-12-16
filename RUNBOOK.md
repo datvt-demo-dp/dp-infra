@@ -86,9 +86,33 @@ gh variable set AWS_REGION           --body "ap-southeast-1"
 gh variable set ALLOWED_INGRESS_CIDR --body "<your.ip.address>/32"
 ```
 
-Create the GitHub Environments `nonprod` and `prod`, and give **prod** a
-required reviewer. That approval gate is the only thing between a merge to
-`main` and a change to production.
+The GitHub Environments `nonprod` and `prod` already exist on all three
+repositories; put the environment-scoped secrets in them.
+
+**The prod approval gate is not active, and cannot be on this plan.** The
+`apply prod` workflow names `environment: prod` so that a required reviewer
+would hold it, but required reviewers — like branch protection and rulesets —
+are a paid feature for **private** repositories, and `il-demo-datvt` is on the
+free plan. GitHub refuses the rule with HTTP 422. So today a merge to `main`
+applies to production with nobody approving it.
+
+Three ways out, in the order I would consider them:
+
+1. **GitHub Team** ($4/user/month) turns on rulesets, branch protection and
+   required reviewers, and every workflow in these repositories starts
+   behaving as written with no change to the code.
+2. **Make the repositories public.** All three features are free on public
+   repos. Nothing here contains a credential — secrets are GitHub secrets and
+   Secrets Manager placeholders — so this is viable, but it also publishes the
+   account structure and the Snowflake object names.
+3. **Leave it, and do not push to `main`.** Deploy nonprod from `nonprod`, and
+   run `apply prod` only by `workflow_dispatch`, which is a deliberate act.
+   `.github/workflows/deploy-prod.yml` would need its `push` trigger removing
+   for that to be enforced rather than merely intended.
+
+Until one of those is chosen, treat `main` as protected by convention. The
+CODEOWNERS files are committed and will start being enforced the moment
+protection can be enabled.
 
 ### 5. Fill in the tfvars
 
