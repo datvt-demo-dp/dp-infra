@@ -151,11 +151,6 @@ variable "dbt_task_family" {
   type        = string
 }
 
-variable "seeder_task_family" {
-  description = "Task definition family for the source-database seeder, which keeps the simulation producing change."
-  type        = string
-}
-
 variable "passable_role_arns" {
   description = "Task roles Airflow may hand to ECS when it starts a task."
   type        = list(string)

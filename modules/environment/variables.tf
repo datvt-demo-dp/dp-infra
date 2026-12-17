@@ -25,6 +25,37 @@ variable "image_tag" {
   type        = string
 }
 
+variable "simulators_owner" {
+  description = <<-EOT
+    GitHub account publishing the simulated-source images.
+
+    Separate from `github_owner` because the simulated sources are a separate
+    public repository under a personal account, not part of the platform. They
+    also move on their own schedule: a change to a fake ad platform is not a
+    platform release.
+  EOT
+  type        = string
+  default     = "vuthanhdatt"
+}
+
+variable "simulators_image_tag" {
+  description = "Tag the simulated-source images start on."
+  type        = string
+  default     = "latest"
+}
+
+variable "enable_simulators" {
+  description = <<-EOT
+    Create the mock advertising API and the application-database seeder.
+
+    On, this environment has data to ingest. Off, it expects real sources, and
+    nothing else about it changes -- which is the point of having the flag
+    rather than a dozen resources mixed in with the platform's own.
+  EOT
+  type        = bool
+  default     = true
+}
+
 variable "vpc_cidr" {
   description = "CIDR for the VPC. Different per environment so they could be peered later."
   type        = string

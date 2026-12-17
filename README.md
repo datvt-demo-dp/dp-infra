@@ -5,8 +5,9 @@ Terraform for the AWS and Snowflake sides of the data platform.
 | Repository | Holds |
 | --- | --- |
 | **`data-platform-infra`** | this repository |
-| [`data-platform-pipelines`](https://github.com/il-demo-datvt/data-platform-pipelines) | dlt ingestion, mock sources, Airflow DAGs |
+| [`data-platform-pipelines`](https://github.com/il-demo-datvt/data-platform-pipelines) | dlt ingestion and Airflow DAGs |
 | [`data-platform-dbt`](https://github.com/il-demo-datvt/data-platform-dbt) | dbt models, tests, the dbt-runner image |
+| [`data-platform-simulators`](https://github.com/vuthanhdatt/data-platform-simulators) | the simulated sources, public, with their own images |
 
 ## What it builds
 
@@ -19,12 +20,13 @@ Terraform for the AWS and Snowflake sides of the data platform.
 │  ALB :3000 ──► metabase         (Fargate)                                     │
 │                airflow-core     (Fargate: scheduler + dag-processor           │
 │                                  + triggerer in one task)                     │
-│                mock-ads-api     (Fargate, private DNS, no load balancer)      │
+│                ads-api          (Fargate, private DNS, no load balancer)      │
 │                  │                                                            │
 │                  │ EcsRunTaskOperator, deferrable                             │
 │                  ├──► <env>-ingestion    dlt: CDC and the advertising API     │
-│                  ├──► <env>-dbt-runner   dbt build                            │
-│                  └──► <env>-appdb-seeder simulated source activity            │
+│                  └──► <env>-dbt-runner   dbt build                            │
+│                                                                               │
+│                <env>-appdb-seeder  run by hand; nothing schedules it          │
 │                                                                               │
 │  RDS Postgres (private subnets, rds.logical_replication=1)                    │
 │    appdb · airflow · metabase                                                  │
@@ -101,9 +103,9 @@ revision and is never redeployed for a model or pipeline change.
 `replace-me`, and then ignores the value. The real value is written once by
 `scripts/set-secret.sh`. A Terraform state file is not an encrypted secret
 store, however carefully the bucket is configured. The exceptions are the values
-Terraform generates itself — the RDS password, the Airflow Fernet key, the mock
-API key — which are in state because they have to be, and which the runbook says
-to rotate out of band.
+Terraform generates itself — the RDS password, the Airflow Fernet key, the
+advertising API key — which are in state because they have to be, and which the
+runbook says to rotate out of band.
 
 **Key-pair authentication for every Snowflake identity.** No passwords
 anywhere. Snowflake has been phasing out single-factor password authentication
@@ -131,8 +133,16 @@ make init ENV=nonprod
 make plan ENV=nonprod
 make apply ENV=nonprod
 make airflow-init ENV=nonprod       # creates the databases, migrates Airflow
-make init-replication ENV=nonprod   # publication, slot, initial snapshot
+make backfill ENV=nonprod           # the simulated source gets some history
+make ingest ENV=nonprod             # first CDC run: creates the slot, lands the snapshot
 ```
+
+There is no replication bootstrap step. The first `ingest-app-db` run creates
+the publication and the slot and loads the initial snapshot, because Postgres
+exports a consistent snapshot only at the moment it creates the slot -- so the
+run that creates the slot is the only run that can load what came before it.
+`make ingest` above just runs that now instead of waiting for the hourly
+schedule.
 
 ## Local development
 
@@ -231,7 +241,7 @@ Per environment, per month, at `ap-southeast-1` list prices:
 | ALB | $17 | $17 |
 | Airflow (api 0.5 vCPU + core 1 vCPU) | $35 | $35 |
 | Metabase (1 vCPU) | $18 | $18 |
-| mock-ads-api (0.25 vCPU) | $4 | $4 |
+| ads-api (0.25 vCPU) | $4 | $4 |
 | S3, CloudWatch, Secrets Manager, Lambda | $4 | $6 |
 | **Always on** | **$90** | **$104** |
 | With the out-of-hours schedule | **$42** | — |

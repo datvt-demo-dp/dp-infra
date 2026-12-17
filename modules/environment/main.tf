@@ -39,10 +39,16 @@ locals {
   })
 
   images = {
-    ingestion    = "ghcr.io/${var.github_owner}/data-platform-pipelines/ingestion:${var.image_tag}"
-    mock_ads_api = "ghcr.io/${var.github_owner}/data-platform-pipelines/mock-ads-api:${var.image_tag}"
-    airflow      = "ghcr.io/${var.github_owner}/data-platform-pipelines/airflow:${var.image_tag}"
-    dbt          = "ghcr.io/${var.github_owner}/data-platform-dbt:${var.image_tag}"
+    ingestion = "ghcr.io/${var.github_owner}/data-platform-pipelines/ingestion:${var.image_tag}"
+    airflow   = "ghcr.io/${var.github_owner}/data-platform-pipelines/airflow:${var.image_tag}"
+    dbt       = "ghcr.io/${var.github_owner}/data-platform-dbt:${var.image_tag}"
+
+    # The simulated sources live in their own public repository under a
+    # different owner, with their own release cadence: a change to a fake ad
+    # platform has nothing to do with a platform release, and tying them to the
+    # same tag would mean pretending otherwise.
+    ads_api      = "ghcr.io/${var.simulators_owner}/data-platform-simulators/ads-api:${var.simulators_image_tag}"
+    appdb_seeder = "ghcr.io/${var.simulators_owner}/data-platform-simulators/appdb-seeder:${var.simulators_image_tag}"
   }
 
   ads_api_host     = "ads-api.${var.environment}.data-platform.local"
@@ -309,8 +315,8 @@ module "ingestion_task" {
     {
       name  = "ingestion"
       image = local.images.ingestion
-      # Airflow overrides this per task: `ingest-app-db`, `ingest-ads`,
-      # `init-replication` and so on are all the same image and the same role.
+      # Airflow overrides this per task: `ingest-app-db`, `ingest-ads` and
+      # `notify` are all the same image, the same role and the same entry point.
       command = ["check-config"]
 
       environment = merge(local.snowflake_environment, {
@@ -385,47 +391,7 @@ module "dbt_task" {
   ]
 }
 
-# The simulated source activity: one-shot tasks Airflow runs on a schedule, so
-# the platform has something to ingest without anybody clicking anything.
-module "seeder_task" {
-  source = "../ecs-task-definition"
-
-  name_prefix              = var.environment
-  task_name                = "appdb-seeder"
-  aws_region               = data.aws_region.current.region
-  cpu                      = "512"
-  memory                   = "1024"
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = module.cluster.task_execution_role_arn
-  task_role_arn            = aws_iam_role.ingestion.arn
-  registry_credentials_arn = module.cluster.ghcr_secret_arn
-  log_group_name           = module.cluster.log_group_name
-  tags                     = local.tags
-
-  containers = [
-    {
-      name        = "seeder"
-      image       = local.images.ingestion
-      entry_point = ["dataplatform-seed"]
-      command     = ["run", "--iterations", "1"]
-
-      environment = {
-        DP_ENVIRONMENT      = var.environment
-        DP_APPDB_SCHEMA     = "app"
-        DP_ADS_API_BASE_URL = "http://${local.ads_api_host}:8000"
-      }
-
-      secrets = {
-        DP_APPDB_DSN   = "${module.database.master_secret_arn}:dsn::"
-        DP_ADS_API_KEY = module.secrets.ads_api_key_arn
-      }
-
-      readonly_root_filesystem = true
-    },
-  ]
-}
-
-# --- the mock advertising API -------------------------------------------------
+# --- private DNS ---------------------------------------------------------------
 
 resource "aws_service_discovery_private_dns_namespace" "this" {
   name        = "${var.environment}.data-platform.local"
@@ -457,83 +423,41 @@ resource "aws_service_discovery_service" "airflow_api" {
   tags = local.tags
 }
 
-resource "aws_service_discovery_service" "ads_api" {
-  name = "ads-api"
+# --- the simulated source systems ---------------------------------------------
+#
+# One flag, one module. Everything the demo needs in order to have data and
+# everything a real deployment would delete.
 
-  dns_config {
-    namespace_id = aws_service_discovery_private_dns_namespace.this.id
+module "simulators" {
+  count  = var.enable_simulators ? 1 : 0
+  source = "../simulators"
 
-    dns_records {
-      ttl  = 10
-      type = "A"
-    }
+  environment      = var.environment
+  aws_region       = data.aws_region.current.region
+  cpu_architecture = var.cpu_architecture
 
-    routing_policy = "MULTIVALUE"
-  }
+  ads_api_image = local.images.ads_api
+  seeder_image  = local.images.appdb_seeder
 
-  # ECS reports task health, so Cloud Map must not also try to: this block,
-  # empty, is what tells Cloud Map the health state comes from outside.
-  health_check_custom_config {}
+  cluster_arn        = module.cluster.cluster_arn
+  execution_role_arn = module.cluster.task_execution_role_arn
+  # The seeder writes to the source database, so it borrows the ingestion role's
+  # access to that secret and nothing more. The API gets no role at all.
+  seeder_task_role_arn = aws_iam_role.ingestion.arn
+  log_group_name       = module.cluster.log_group_name
 
-  tags = local.tags
-}
+  service_discovery_namespace_id = aws_service_discovery_private_dns_namespace.this.id
+  ads_api_host                   = local.ads_api_host
 
-module "mock_ads_api_task" {
-  source = "../ecs-task-definition"
-
-  name_prefix              = var.environment
-  task_name                = "mock-ads-api"
-  aws_region               = data.aws_region.current.region
-  cpu                      = "256"
-  memory                   = "512"
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = module.cluster.task_execution_role_arn
-  task_role_arn            = null
-  registry_credentials_arn = module.cluster.ghcr_secret_arn
-  log_group_name           = module.cluster.log_group_name
-  tags                     = local.tags
-
-  containers = [
-    {
-      name  = "mock-ads-api"
-      image = local.images.mock_ads_api
-      ports = [8000]
-
-      environment = {
-        # A deliberately unreliable upstream: the ingestion client's retry and
-        # backoff are only proven by something that actually fails.
-        ADS_API_RATE_LIMIT_RATE = "0.05"
-        ADS_API_ERROR_RATE      = "0.02"
-        ADS_API_TICK_SECONDS    = "300"
-        ADS_API_CAMPAIGN_COUNT  = "24"
-        ADS_API_HISTORY_DAYS    = "180"
-      }
-
-      secrets = {
-        ADS_API_KEY = module.secrets.ads_api_key_arn
-      }
-
-      health_check_command     = "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')\""
-      readonly_root_filesystem = true
-    },
-  ]
-}
-
-module "mock_ads_api_service" {
-  source = "../fargate-service"
-
-  name_prefix            = var.environment
-  service_name           = "mock-ads-api"
-  cluster_arn            = module.cluster.cluster_arn
-  task_definition_arn    = module.mock_ads_api_task.arn
   vpc_id                 = module.network.vpc_id
   subnet_ids             = module.network.public_subnet_ids
   security_group_id      = module.network.service_security_group_id
-  desired_count          = 1
   enable_execute_command = var.enable_execute_command
-  service_discovery_arn  = aws_service_discovery_service.ads_api.arn
-  load_balancer          = null
-  tags                   = local.tags
+
+  appdb_dsn_secret_arn   = "${module.database.master_secret_arn}:dsn::"
+  ads_api_key_secret_arn = module.secrets.ads_api_key_arn
+
+  tags = local.tags
 }
 
 # --- Airflow and Metabase -------------------------------------------------------
@@ -569,7 +493,6 @@ module "airflow" {
 
   ingestion_task_family = module.ingestion_task.family
   dbt_task_family       = module.dbt_task.family
-  seeder_task_family    = module.seeder_task.family
 
   passable_role_arns = [
     aws_iam_role.ingestion.arn,
@@ -669,7 +592,8 @@ module "scale_schedule" {
   cluster_name = module.cluster.cluster_name
   service_names = concat(
     module.airflow.service_names,
-    [module.metabase.service_name, module.mock_ads_api_service.service_name],
+    [module.metabase.service_name],
+    module.simulators[*].ads_api_service_name,
   )
   start_cron = var.scale_up_cron
   stop_cron  = var.scale_down_cron

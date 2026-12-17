@@ -122,9 +122,19 @@ keys: ## Generate the Snowflake key pairs and print what to paste where
 airflow-init: ## Create the databases and migrate Airflow's schema in $(ENV)
 	./scripts/run-task.sh $(ENV) $(ENV)-airflow-init
 
-.PHONY: init-replication
-init-replication: ## Create the publication and slot and take the initial snapshot in $(ENV)
-	./scripts/run-task.sh $(ENV) $(ENV)-ingestion init-replication
+.PHONY: seed
+seed: ## Generate source activity in $(ENV) by hand (nothing schedules it)
+	./scripts/run-task.sh $(ENV) $(ENV)-appdb-seeder run --rounds 1 --signups 40
+
+.PHONY: backfill
+backfill: ## Create the application schema and 120 days of history in $(ENV)
+	./scripts/run-task.sh $(ENV) $(ENV)-appdb-seeder backfill --days 120 --signups-per-day 40
+
+.PHONY: ingest
+ingest: ## Run the CDC pipeline in $(ENV) now, instead of waiting for the schedule
+	@# The first run creates the publication and slot and lands the initial
+	@# snapshot by itself; there is no separate bootstrap step.
+	./scripts/run-task.sh $(ENV) $(ENV)-ingestion ingest-app-db
 
 .PHONY: urls
 urls: ## Print where the UIs are

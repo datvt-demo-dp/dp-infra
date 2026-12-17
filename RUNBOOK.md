@@ -174,22 +174,34 @@ make airflow-init ENV=nonprod
 ```
 
 Creates the `airflow` and `metabase` databases — RDS creates only `appdb` — and
-migrates Airflow's schema. Then, from the Airflow UI, unpause the DAGs and
-trigger:
+migrates Airflow's schema.
 
-1. `seed_appdb` — generates activity in the simulated application database
-   (and `ops_seed_appdb` does not exist: the first backfill is a one-shot task,
-   `./scripts/run-task.sh nonprod nonprod-appdb-seeder backfill --days 120`)
-2. `ops_init_replication` — creates the publication and the replication slot and
-   takes the initial snapshot
-3. `ingest_app_db` and `ingest_ads_api`
-4. `transform_dbt` — triggered automatically by the two ingestion assets
-
-Or from the command line:
+Then give the simulated application database something to be:
 
 ```bash
-make init-replication ENV=nonprod
-./scripts/run-task.sh nonprod nonprod-ingestion ingest-app-db
+make backfill ENV=nonprod     # schema plus 120 days of history
+```
+
+**Nothing schedules the seeder.** There is no DAG and no EventBridge rule: an
+idle demo should cost nothing, and a scheduled data generator is a thing to
+explain rather than a thing to show. Run `make seed ENV=nonprod` whenever you
+want fresh activity, or use the **Seed an environment** workflow in
+[`data-platform-simulators`](https://github.com/vuthanhdatt/data-platform-simulators/actions).
+
+**There is no replication bootstrap step either.** The first `ingest_app_db` run
+creates the publication and the slot and loads the initial snapshot. Postgres
+exports a consistent snapshot only at the moment it creates the slot, so the run
+that creates the slot is the only run that can load what existed beforehand; a
+separate bootstrap that threw the snapshot away would leave the landing zone
+permanently missing the past and every later run green with nothing to do.
+
+From the Airflow UI, unpause the DAGs and trigger `ingest_app_db` and
+`ingest_ads_api`; `transform_dbt` follows automatically from the two ingestion
+assets. Or from the command line:
+
+```bash
+make ingest ENV=nonprod       # first CDC run: creates the slot, lands the snapshot
+./scripts/run-task.sh nonprod nonprod-ingestion ingest-ads
 ./scripts/run-task.sh nonprod nonprod-dbt-runner dbt build
 ```
 
@@ -267,7 +279,7 @@ That **discards the change log**. Everything after the last successful load is
 gone from the WAL, so the next run needs a fresh initial snapshot:
 
 ```bash
-./scripts/run-task.sh nonprod nonprod-ingestion init-replication --reset
+./scripts/run-task.sh nonprod nonprod-ingestion ingest-app-db --reset
 ```
 
 The landing zone is append-only, so the old history survives and the SCD2 models

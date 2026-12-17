@@ -86,7 +86,6 @@ locals {
     DP_SECURITY_GROUP_IDS        = var.security_group_id
     DP_INGESTION_TASK_DEFINITION = var.ingestion_task_family
     DP_DBT_TASK_DEFINITION       = var.dbt_task_family
-    DP_SEEDER_TASK_DEFINITION    = var.seeder_task_family
     DP_TASK_LOG_GROUP            = var.log_group_name
     DP_AWS_REGION                = data.aws_region.current.region
   }
@@ -141,8 +140,18 @@ data "aws_iam_policy_document" "task" {
   statement {
     sid     = "RunPipelineTasks"
     actions = ["ecs:RunTask", "ecs:StopTask"]
+
+    # The two families the DAGs actually launch, not `${var.environment}-*`.
+    # The wildcard also covered the application-database seeder, and Airflow has
+    # no business writing to a source system -- the seeder is run by hand, from
+    # the repository that owns it. A permission nobody uses is a permission
+    # nobody notices being used.
+    #
+    # The trailing `*` is the revision: a task-definition ARN ends `:<revision>`,
+    # and the DAGs name the family so that ECS resolves the latest one.
     resources = [
-      "arn:aws:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/${var.environment}-*",
+      for family in [var.ingestion_task_family, var.dbt_task_family] :
+      "arn:aws:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/${family}*"
     ]
 
     condition {
