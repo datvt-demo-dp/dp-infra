@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "Region the state bucket is created in."
   type        = string
-  default     = "ap-southeast-1"
+  default     = "ap-southeast-2"
 }
 
 variable "state_bucket_prefix" {

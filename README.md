@@ -228,29 +228,51 @@ Repository variables:
 | Name | What |
 | --- | --- |
 | `TF_STATE_BUCKET` | from `bootstrap`'s output |
-| `AWS_REGION` | defaults to `ap-southeast-1` |
+| `AWS_REGION` | defaults to `ap-southeast-2` |
 | `ALLOWED_INGRESS_CIDR` | **narrow this** |
 
 ## What it costs
 
-Per environment, per month, at `ap-southeast-1` list prices:
+Per environment, per month, at `ap-southeast-2` (Sydney) list prices, taken from
+the public price list rather than estimated: Fargate ARM is **$0.03885** per
+vCPU-hour and **$0.00426** per GB-hour, an ALB is **$0.0252** per hour plus
+**$0.008** per LCU-hour, RDS PostgreSQL Single-AZ is **$0.025** per hour for
+`db.t4g.micro` and **$0.051** for `db.t4g.small`, and gp3 storage is **$0.138**
+per GB-month.
 
 | | nonprod | prod |
 | --- | --- | --- |
-| RDS `db.t4g.micro` / `small` | $12 | $24 |
-| ALB | $17 | $17 |
-| Airflow (api 0.5 vCPU + core 1 vCPU) | $35 | $35 |
-| Metabase (1 vCPU) | $18 | $18 |
-| ads-api (0.25 vCPU) | $4 | $4 |
-| S3, CloudWatch, Secrets Manager, Lambda | $4 | $6 |
-| **Always on** | **$90** | **$104** |
-| With the out-of-hours schedule | **$42** | — |
+| RDS (`db.t4g.micro` 20 GiB / `db.t4g.small` 50 GiB) | $21 | $44 |
+| ALB, assuming 1 LCU | $24 | $24 |
+| Airflow (api 0.5 vCPU + core 1 vCPU) | $52 | $52 |
+| Metabase (1 vCPU / 2 GiB) | $35 | $35 |
+| ads-api (0.25 vCPU / 0.5 GiB) | $9 | $9 |
+| S3, CloudWatch, Secrets Manager, Lambda (estimated) | $4 | $6 |
+| **Always on** | **$145** | **$170** |
+| With the out-of-hours schedule | **$83** | — |
 
-Roughly **$146/month** for both with nonprod idled out of hours, against $194
-without, excluding Snowflake credits. The Snowflake side is capped separately by
-a resource monitor per environment — 30 credits in nonprod, 70 in prod — which
-warns at 60% and 80%, refuses new queries at 95% and kills running ones at 100%.
+Roughly **$253/month** for both with nonprod idled out of hours, against $315
+without, excluding Snowflake credits. The schedule takes the four Fargate
+services to zero outside 08:00–20:00 on weekdays — 260 hours a month instead of
+730 — which is where all of that difference comes from; RDS and the ALB are
+billed by the hour whether anything is talking to them.
 
-Three choices do most of that work: no NAT gateway (−$35/environment), ARM64
-Fargate everywhere (−20% on compute), and `auto_suspend = 60` on every
-warehouse.
+**This is not a free-tier deployment.** The twelve-month free tier covers 750
+hours of a `db.t3`/`db.t4g.micro` RDS instance, which pays for nonprod's database
+and nothing else — Fargate and the ALB bill from the first hour. Run one
+environment rather than two, leave `enable_scale_schedule` on, and set
+`enable_simulators = false` once the landing zone holds the history you want to
+demo.
+
+The Snowflake side is capped separately by a resource monitor per environment —
+30 credits in nonprod, 70 in prod — which warns at 60% and 80%, refuses new
+queries at 95% and kills running ones at 100%.
+
+Three choices do most of that work: no NAT gateway, ARM64 Fargate everywhere,
+and `auto_suspend = 60` on every warehouse. The first is the largest — one NAT
+gateway in Sydney is $0.059 an hour, $43 a month before a byte goes through it,
+and $0.059 a GB after that. Instead the tasks run in public subnets with a
+public IP and a security group that admits nothing but the load balancer, S3
+traffic takes a **gateway** endpoint attached to both route tables — the one
+endpoint type with no hourly charge — and the database sits in private subnets
+with no route out at all.

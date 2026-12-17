@@ -15,7 +15,7 @@ Allow about an hour. Most of it is waiting for RDS.
 ### 1. Snowflake account
 
 Sign up for a trial at <https://signup.snowflake.com> on **AWS**, ideally in the
-same region as the platform (`ap-southeast-1`). Cross-region works and adds egress
+same region as the platform (`ap-southeast-2`). Cross-region works and adds egress
 cost and latency to every load.
 
 From the Snowflake UI, note the account identifier:
@@ -82,7 +82,7 @@ for user in dlt dbt metabase; do
 done
 
 gh variable set TF_STATE_BUCKET      --body "<state_bucket>"
-gh variable set AWS_REGION           --body "ap-southeast-1"
+gh variable set AWS_REGION           --body "ap-southeast-2"
 gh variable set ALLOWED_INGRESS_CIDR --body "<your.ip.address>/32"
 ```
 

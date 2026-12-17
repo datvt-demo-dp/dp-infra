@@ -39,7 +39,7 @@ terraform {
 }
 
 provider "aws" {
-  region     = "ap-southeast-1"
+  region     = "ap-southeast-2"
   access_key = "test"
   secret_key = "test"
 
@@ -97,7 +97,7 @@ module "network" {
   source = "../modules/network"
 
   name_prefix             = local.environment
-  aws_region              = "ap-southeast-1"
+  aws_region              = "ap-southeast-2"
   vpc_cidr                = "10.30.0.0/16"
   availability_zone_count = 2
   allowed_ingress_cidrs   = ["127.0.0.1/32"]
@@ -140,7 +140,7 @@ module "ingestion_task" {
 
   name_prefix              = local.environment
   task_name                = "ingestion"
-  aws_region               = "ap-southeast-1"
+  aws_region               = "ap-southeast-2"
   cpu                      = "1024"
   memory                   = "2048"
   cpu_architecture         = "X86_64"

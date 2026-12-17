@@ -1,4 +1,4 @@
 # Copy to backend.hcl and fill in, then:
 #   terraform init -backend-config=backend.hcl
 bucket = "data-platform-tfstate-<account-id>"
-region = "ap-southeast-1"
+region = "ap-southeast-2"
