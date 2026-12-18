@@ -289,11 +289,29 @@ locals {
     DP_SNOWFLAKE_WAREHOUSE = module.snowflake.warehouses.LOADING
     DP_SNOWFLAKE_DATABASE  = module.snowflake.database
     DP_LANDING_SCHEMA      = "landing"
-    DP_STAGING_BUCKET      = module.buckets.dlt_staging_bucket
-    # dlt names this stage in its COPY, so no AWS key is ever passed to
-    # Snowflake. See modules/snowflake-environment for the other half.
-    DP_SNOWFLAKE_STAGE_NAME = module.snowflake.dlt_stage
-    AWS_DEFAULT_REGION      = data.aws_region.current.region
+
+    # DP_STAGING_BUCKET and DP_SNOWFLAKE_STAGE_NAME are deliberately absent, so
+    # dlt loads through Snowflake's *internal* stage (PUT) rather than COPYing
+    # Parquet from S3. Without them `build_staging()` returns None and no AWS
+    # credential enters the load path, which is the property that matters.
+    #
+    # The S3 path is blocked, not wrong: Snowflake cannot assume
+    # `<env>-snowflake-storage`, because this AWS account is a
+    # "project" under AWS's new sign-up experience and the AWS-managed
+    # `ManagedAccountResourceControlPolicy` denies `sts:*` to every principal
+    # outside the organization. That RCP cannot be modified and survives
+    # activating advanced features. The role, bucket, integration and stage are
+    # all correct and are left in place; restore these two variables once the
+    # staging bucket lives in an account outside that organization. See
+    # AGENTS.md.
+    #
+    # Note that editing this block does not by itself change anything running:
+    # the task definition sets `ignore_changes = [container_definitions]`, so a
+    # new revision has to be registered from the live one the way
+    # data-platform-pipelines/scripts/deploy_image.sh does. Do not reach for
+    # `-replace` instead -- that re-registers from `local.images`, rolling the
+    # image back from the deployed `sha-` tag to `:${var.image_tag}`.
+    AWS_DEFAULT_REGION = data.aws_region.current.region
   }
 }
 
