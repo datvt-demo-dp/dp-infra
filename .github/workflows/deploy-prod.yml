@@ -1,8 +1,10 @@
 name: Apply prod
 
+# Manual only, until the approval gate can actually be enforced. This used to
+# fire on every push to `main`, and the organisation's plan cannot hold a
+# required reviewer, so a push applied production with nobody approving it.
+# Nonprod is where changes go first; prod is a deliberate act.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

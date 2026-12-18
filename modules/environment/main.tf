@@ -338,9 +338,14 @@ module "ingestion_task" {
         DP_APPDB_DSN = "${module.database.master_secret_arn}:dsn::"
       }
 
-      # dlt writes its pipeline working directory under /tmp, which the module
-      # mounts as a writable volume, so the image itself can stay read-only.
-      readonly_root_filesystem = true
+      # Not read-only. dlt writes its pipeline working directory under /tmp, and
+      # the obvious fix -- a writable volume mounted there -- does not work on
+      # Fargate: the volume arrives as root:root 0755 whatever the image says, and
+      # this container runs as uid 10001, so every write fails with "No usable
+      # temporary directory". Confirmed by running `ls -ld /tmp; touch /tmp/x` in
+      # the live task. Making it work would need a root init container to chmod
+      # the volume; that is more moving parts than the hardening is worth here.
+      readonly_root_filesystem = false
     },
   ]
 }
@@ -387,7 +392,9 @@ module "dbt_task" {
         DISCORD_WEBHOOK_URL       = module.secrets.discord_webhook_arn
       }
 
-      readonly_root_filesystem = true
+      # Not read-only, for the same reason as the ingestion task: dbt writes
+      # target/ and logs/ under a mount that Fargate hands over as root-owned.
+      readonly_root_filesystem = false
     },
   ]
 }
