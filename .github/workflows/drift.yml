@@ -64,7 +64,7 @@ jobs:
           TF_VAR_snowflake_dlt_public_key: ${{ secrets.SNOWFLAKE_DLT_PUBLIC_KEY }}
           TF_VAR_snowflake_dbt_public_key: ${{ secrets.SNOWFLAKE_DBT_PUBLIC_KEY }}
           TF_VAR_snowflake_metabase_public_key: ${{ secrets.SNOWFLAKE_METABASE_PUBLIC_KEY }}
-          TF_VAR_discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TF_VAR_discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL || 'replace-me' }}
           TF_VAR_allowed_ingress_cidrs: '["${{ vars.ALLOWED_INGRESS_CIDR }}"]'
         run: terraform plan -input=false -no-color -detailed-exitcode -lock-timeout=5m
 
