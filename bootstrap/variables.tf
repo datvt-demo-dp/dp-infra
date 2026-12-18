@@ -38,3 +38,27 @@ variable "create_oidc_provider" {
   type        = bool
   default     = true
 }
+
+variable "github_ids" {
+  description = <<-EOT
+    Numeric GitHub IDs for the owner and each repository.
+
+    GitHub now issues OIDC tokens whose subject is immutable:
+    `repo:<owner>@<owner id>/<repo>@<repo id>:...`, not `repo:<owner>/<repo>:...`.
+    A trust policy written with plain names never matches such a token, and AWS
+    only says "Not authorized to perform sts:AssumeRoleWithWebIdentity". Look the
+    ids up with `gh api repos/<owner>/<repo> --jq .id` and
+    `gh api orgs/<owner> --jq .id`. Leave a repository out and its subject keeps
+    the plain-name form, for a repository still on the older format.
+  EOT
+  type = object({
+    owner        = optional(string, "")
+    repositories = optional(map(string), {})
+  })
+  default = {
+    owner = "369951446"
+    repositories = {
+      "data-platform-infra" = "1499752471"
+    }
+  }
+}

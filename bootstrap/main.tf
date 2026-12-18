@@ -168,6 +168,16 @@ locals {
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.existing[0].arn
 }
 
+locals {
+  # GitHub's immutable subject: `repo:<owner>@<id>/<repo>@<id>`. See var.github_ids.
+  terraform_repo_prefix = join("", [
+    "repo:${var.github_owner}",
+    var.github_ids.owner != "" ? "@${var.github_ids.owner}" : "",
+    "/${var.terraform_repository}",
+    lookup(var.github_ids.repositories, var.terraform_repository, "") != "" ? "@${var.github_ids.repositories[var.terraform_repository]}" : "",
+  ])
+}
+
 data "aws_iam_policy_document" "terraform_assume" {
   statement {
     sid     = "GitHubOidc"
@@ -192,11 +202,11 @@ data "aws_iam_policy_document" "terraform_assume" {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${var.github_owner}/${var.terraform_repository}:ref:refs/heads/nonprod",
-        "repo:${var.github_owner}/${var.terraform_repository}:ref:refs/heads/main",
-        "repo:${var.github_owner}/${var.terraform_repository}:pull_request",
-        "repo:${var.github_owner}/${var.terraform_repository}:environment:nonprod",
-        "repo:${var.github_owner}/${var.terraform_repository}:environment:prod",
+        "${local.terraform_repo_prefix}:ref:refs/heads/nonprod",
+        "${local.terraform_repo_prefix}:ref:refs/heads/main",
+        "${local.terraform_repo_prefix}:pull_request",
+        "${local.terraform_repo_prefix}:environment:nonprod",
+        "${local.terraform_repo_prefix}:environment:prod",
       ]
     }
   }

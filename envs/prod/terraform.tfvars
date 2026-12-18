@@ -66,3 +66,13 @@ certificate_domain  = "*.datvt.me"
 airflow_hostname    = "airflow.datvt.me"
 metabase_hostname   = "metabase.datvt.me"
 airflow_admin_email = "admin@example.com"
+
+# GitHub's immutable OIDC subject needs these ids; see the variable.
+github_ids = {
+  owner = "369951446"
+  repositories = {
+    "data-platform-infra"     = "1499752471"
+    "data-platform-pipelines" = "1499752718"
+    "data-platform-dbt"       = "1499752805"
+  }
+}

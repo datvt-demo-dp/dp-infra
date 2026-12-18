@@ -580,6 +580,7 @@ module "github_oidc" {
 
   environment         = var.environment
   github_owner        = var.github_owner
+  github_ids          = var.github_ids
   github_repositories = ["data-platform-pipelines", "data-platform-dbt"]
   allowed_branches    = var.deploy_branches
   allow_pull_requests = var.allow_pull_request_deploys

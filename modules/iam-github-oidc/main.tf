@@ -22,13 +22,21 @@ terraform {
 data "aws_caller_identity" "current" {}
 
 locals {
+  owner_part = var.github_ids.owner != "" ? "${var.github_owner}@${var.github_ids.owner}" : var.github_owner
+
+  # `repo:<owner>[@id]/<repo>[@id]`, the front of every subject GitHub issues.
+  repo_prefix = {
+    for repository in var.github_repositories :
+    repository => "repo:${local.owner_part}/${repository}${lookup(var.github_ids.repositories, repository, "") != "" ? "@${var.github_ids.repositories[repository]}" : ""}"
+  }
+
   # One subject per repository per allowed ref. `repo:org/name:ref:refs/heads/x`
   # rather than `repo:org/name:*`, which would let any branch in the repository
   # -- including one pushed by anybody with write access -- deploy.
   branch_subjects = flatten([
     for repository in var.github_repositories : [
       for branch in var.allowed_branches :
-      "repo:${var.github_owner}/${repository}:ref:refs/heads/${branch}"
+      "${local.repo_prefix[repository]}:ref:refs/heads/${branch}"
     ]
   ])
 
@@ -38,7 +46,7 @@ locals {
   # `environment:` restricts.
   environment_subjects = var.allow_pull_requests ? flatten([
     for repository in var.github_repositories :
-    ["repo:${var.github_owner}/${repository}:environment:${var.environment}"]
+    ["${local.repo_prefix[repository]}:environment:${var.environment}"]
   ]) : []
 
   subjects = concat(local.branch_subjects, local.environment_subjects)

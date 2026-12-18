@@ -57,6 +57,7 @@ module "environment" {
 
   environment  = "nonprod"
   github_owner = var.github_owner
+  github_ids   = var.github_ids
   image_tag    = var.image_tag
 
   vpc_cidr              = var.vpc_cidr
