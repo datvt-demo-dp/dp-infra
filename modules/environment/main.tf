@@ -125,6 +125,7 @@ module "load_balancer" {
   subnet_ids                 = module.network.public_subnet_ids
   security_group_id          = module.network.alb_security_group_id
   enable_deletion_protection = !var.allow_destructive_operations
+  certificate_domain         = var.certificate_domain
   tags                       = local.tags
 }
 
@@ -418,7 +419,17 @@ resource "aws_service_discovery_service" "airflow_api" {
     routing_policy = "MULTIVALUE"
   }
 
-  health_check_custom_config {}
+  # No `health_check_custom_config`. An empty block sends nothing, so AWS stores
+  # nothing and reads back null, and because the attribute is create-only every
+  # later plan wants to replace the service to add what it thinks is missing --
+  # a permanent diff loop. Stating `failure_threshold = 1` does not fix it
+  # either: the provider deprecated the argument because AWS ignores it and
+  # pins it to 1.
+  #
+  # Leaving it out is also not a loss. ECS does not need it: it deregisters a
+  # stopped task's Cloud Map instance itself, which is why these services were
+  # created and registered perfectly well with the config absent. Cloud Map
+  # simply does no health evaluation of its own, and nothing here asked it to.
 
   tags = local.tags
 }
@@ -473,13 +484,15 @@ module "airflow" {
   ecs_cluster_arn          = module.cluster.cluster_arn
   ecs_cluster_name         = module.cluster.cluster_name
   execution_role_arn       = module.cluster.task_execution_role_arn
+  execution_role_name      = module.cluster.task_execution_role_name
   registry_credentials_arn = module.cluster.ghcr_secret_arn
   log_group_name           = module.cluster.log_group_name
   log_group_arn            = module.cluster.log_group_arn
 
-  load_balancer_arn         = module.load_balancer.arn
-  load_balancer_dns_name    = module.load_balancer.dns_name
-  listener_port             = 80
+  https_listener_arn        = module.load_balancer.https_listener_arn
+  hostname                  = var.airflow_hostname
+  rule_priority             = 100
+  admin_email               = var.airflow_admin_email
   api_service_discovery_arn = aws_service_discovery_service.airflow_api.arn
   api_internal_host         = local.airflow_api_host
 
@@ -524,18 +537,19 @@ data "aws_secretsmanager_secret_version" "database_master" {
 module "metabase" {
   source = "../metabase"
 
-  environment        = var.environment
-  image              = var.metabase_image
-  vpc_id             = module.network.vpc_id
-  subnet_ids         = module.network.public_subnet_ids
-  security_group_id  = module.network.service_security_group_id
-  ecs_cluster_arn    = module.cluster.cluster_arn
-  execution_role_arn = module.cluster.task_execution_role_arn
-  log_group_name     = module.cluster.log_group_name
+  environment         = var.environment
+  image               = var.metabase_image
+  vpc_id              = module.network.vpc_id
+  subnet_ids          = module.network.public_subnet_ids
+  security_group_id   = module.network.service_security_group_id
+  ecs_cluster_arn     = module.cluster.cluster_arn
+  execution_role_arn  = module.cluster.task_execution_role_arn
+  execution_role_name = module.cluster.task_execution_role_name
+  log_group_name      = module.cluster.log_group_name
 
-  load_balancer_arn      = module.load_balancer.arn
-  load_balancer_dns_name = module.load_balancer.dns_name
-  listener_port          = 3000
+  https_listener_arn = module.load_balancer.https_listener_arn
+  hostname           = var.metabase_hostname
+  rule_priority      = 200
 
   database_host     = module.database.address
   database_port     = module.database.port

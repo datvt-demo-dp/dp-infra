@@ -157,9 +157,11 @@ resource "snowflake_warehouse" "this" {
   auto_resume         = true
   initially_suspended = true
 
-  max_cluster_count = 1
-  min_cluster_count = 1
-  scaling_policy    = "STANDARD"
+  # No multi-cluster settings. `max_cluster_count`, `min_cluster_count` and
+  # `scaling_policy` are Enterprise-edition properties -- Standard rejects them
+  # outright with "feature 'MULTI_CLUSTER_WAREHOUSES' not enabled" -- and they
+  # were pinned to a single cluster here regardless, so stating them bought
+  # nothing and cost portability across editions.
 
   # A query that has run for an hour is not going to finish; it is a mistake
   # burning credits.

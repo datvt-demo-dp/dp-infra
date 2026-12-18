@@ -18,9 +18,22 @@ variable "engine_version" {
     Postgres version. 15 or later is needed to replicate a whole schema without
     naming the tables; this platform names them, so 16 is simply the current
     well-supported release.
+
+    **Major version only, deliberately.** RDS retires minor versions, and a
+    retired one does not degrade -- `CreateDBInstance` fails outright with
+    "Cannot find version 16.10 for postgres", so a pinned minor is a dated fuse
+    rather than a stable pin. Given a major, RDS picks the current minor and the
+    provider prefix-matches it, so no permanent diff appears.
+
+    Pinning a minor would also have contradicted `auto_minor_version_upgrade =
+    true` below: RDS moves the minor anyway, and Terraform then wants to move it
+    back on every plan.
+
+    Pin a minor only to hold a version back for a known incompatibility, and
+    then also set `auto_minor_version_upgrade = false`, or the two fight.
   EOT
   type        = string
-  default     = "16.10"
+  default     = "16"
 }
 
 variable "engine_major_version" {

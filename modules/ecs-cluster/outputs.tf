@@ -32,3 +32,18 @@ output "ghcr_secret_arn" {
   description = "Secret holding the GHCR pull credentials. Populate it by hand."
   value       = aws_secretsmanager_secret.ghcr.arn
 }
+
+output "task_execution_role_name" {
+  description = <<-EOT
+    The task execution role's name, for modules that create their own injected
+    secrets.
+
+    The ARN is not enough: a module that creates a secret must also grant the
+    execution role permission to read it, and `aws_iam_role_policy` takes a
+    role name. Granting it from here instead would mean this module depending on
+    theirs while they already depend on it for the role itself -- a cycle. The
+    name travels down, each module grants access to exactly the secrets it made,
+    and the dependency stays one-directional.
+  EOT
+  value       = aws_iam_role.task_execution.name
+}

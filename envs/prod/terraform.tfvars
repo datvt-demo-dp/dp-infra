@@ -52,3 +52,17 @@ enable_scale_schedule = false
 
 dbt_threads         = 12
 airflow_parallelism = 12
+
+# --- public access ----------------------------------------------------------
+#
+# Open to the internet, deliberately. Until now this list was the entire access
+# control, because the load balancer served plain HTTP and Airflow ran
+# SimpleAuthManager with every user an admin. Both of those are gone: TLS
+# terminates at the load balancer with a certificate for `*.datvt.me`, port 80
+# only redirects, and Airflow has real accounts with roles. The IP allow-list
+# was never real security -- it was a stand-in for the authentication that now
+# exists -- and a dynamic address made it unworkable besides.
+certificate_domain  = "*.datvt.me"
+airflow_hostname    = "airflow.datvt.me"
+metabase_hostname   = "metabase.datvt.me"
+airflow_admin_email = "admin@example.com"

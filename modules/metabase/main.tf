@@ -93,7 +93,7 @@ module "task" {
         MB_DB_PORT   = tostring(var.database_port)
         MB_DB_USER   = var.database_username
         MB_DB_HOST   = var.database_host
-        MB_SITE_URL  = "http://${var.load_balancer_dns_name}:${var.listener_port}"
+        MB_SITE_URL  = "https://${var.hostname}"
 
         # Metabase phones home with usage statistics by default.
         MB_ANON_TRACKING_ENABLED = "false"
@@ -131,10 +131,30 @@ module "service" {
   tags                      = var.tags
 
   load_balancer = {
-    alb_arn           = var.load_balancer_arn
-    listener_port     = var.listener_port
-    container_name    = "metabase"
-    container_port    = 3000
-    health_check_path = "/api/health"
+    https_listener_arn = var.https_listener_arn
+    host_header        = var.hostname
+    rule_priority      = var.rule_priority
+    container_name     = "metabase"
+    container_port     = 3000
+    health_check_path  = "/api/health"
   }
+}
+
+# Granted here rather than in the cluster module: that module owns the execution
+# role, and handing it this ARN would make it depend on this module while this
+# module already depends on it for the role. See the cluster module's
+# `task_execution_role_name` output.
+
+data "aws_iam_policy_document" "execution_secrets" {
+  statement {
+    sid       = "ReadMetabaseSecrets"
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [aws_secretsmanager_secret.database_password.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "execution_secrets" {
+  name_prefix = "metabase-secrets-"
+  role        = var.execution_role_name
+  policy      = data.aws_iam_policy_document.execution_secrets.json
 }

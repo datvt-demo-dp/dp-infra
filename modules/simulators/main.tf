@@ -43,9 +43,71 @@ resource "aws_service_discovery_service" "ads_api" {
 
   # ECS reports task health, so Cloud Map must not also try to: this block,
   # empty, is what tells Cloud Map the health state comes from outside.
-  health_check_custom_config {}
+  # No `health_check_custom_config`. An empty block sends nothing, so AWS stores
+  # nothing and reads back null, and because the attribute is create-only every
+  # later plan wants to replace the service to add what it thinks is missing --
+  # a permanent diff loop. Stating `failure_threshold = 1` does not fix it
+  # either: the provider deprecated the argument because AWS ignores it and
+  # pins it to 1.
+  #
+  # Leaving it out is also not a loss. ECS does not need it: it deregisters a
+  # stopped task's Cloud Map instance itself, which is why these services were
+  # created and registered perfectly well with the config absent. Cloud Map
+  # simply does no health evaluation of its own, and nothing here asked it to.
 
   tags = var.tags
+}
+
+# ECS Exec needs a task role even for a container that wants no AWS access of
+# its own, because the SSM agent assumes the task role to open its channel.
+# Scoped to exactly that and nothing more: no S3, no Secrets Manager, no logs.
+
+data "aws_iam_policy_document" "ads_api_exec_assume" {
+  count = var.enable_execute_command ? 1 : 0
+
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["ecs-tasks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "ads_api_exec" {
+  count = var.enable_execute_command ? 1 : 0
+
+  name_prefix        = "${var.environment}-ads-api-exec-"
+  assume_role_policy = data.aws_iam_policy_document.ads_api_exec_assume[0].json
+  tags               = var.tags
+}
+
+data "aws_iam_policy_document" "ads_api_exec" {
+  count = var.enable_execute_command ? 1 : 0
+
+  statement {
+    sid = "SessionManagerChannel"
+
+    actions = [
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+
+    # These actions do not take a resource: the channel is created against the
+    # session, not against a named thing, so a narrower ARN is not available.
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "ads_api_exec" {
+  count = var.enable_execute_command ? 1 : 0
+
+  name   = "exec"
+  role   = aws_iam_role.ads_api_exec[0].id
+  policy = data.aws_iam_policy_document.ads_api_exec[0].json
 }
 
 module "ads_api_task" {
@@ -58,8 +120,13 @@ module "ads_api_task" {
   memory             = "512"
   cpu_architecture   = var.cpu_architecture
   execution_role_arn = var.execution_role_arn
-  # None. It serves numbers it made up; it reads nothing and writes nowhere.
-  task_role_arn  = null
+  # The application needs nothing: it serves numbers it made up, reads nothing
+  # and writes nowhere. ECS Exec, however, is not the application -- the SSM
+  # agent runs in the same task and opens its channel as the *task* role, so a
+  # service with `enable_execute_command` and no task role is rejected outright
+  # at CreateService with "a valid taskRoleArn is not being used". Hence a role
+  # that exists only when exec does, carrying only the four channel actions.
+  task_role_arn  = var.enable_execute_command ? aws_iam_role.ads_api_exec[0].arn : null
   log_group_name = var.log_group_name
   tags           = var.tags
 

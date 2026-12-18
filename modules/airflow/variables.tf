@@ -53,17 +53,18 @@ variable "log_group_arn" {
   type        = string
 }
 
-variable "load_balancer_arn" {
-  description = "Load balancer the API server is published behind."
+variable "https_listener_arn" {
+  description = "HTTPS listener the API server attaches its host-header rule to."
   type        = string
 }
 
-variable "load_balancer_dns_name" {
+variable "hostname" {
   description = <<-EOT
-    The load balancer's hostname, used as Airflow's base URL.
+    Public hostname the Airflow UI answers on, e.g. airflow-nonprod.datvt.me.
 
     Airflow builds the links in its own UI and its log URLs from this. Left
-    wrong, the UI loads but every deep link points at localhost.
+    wrong, the UI loads but every deep link points at localhost. It is also the
+    host header the load balancer routes on, so the two cannot drift apart.
   EOT
   type        = string
 }
@@ -84,10 +85,21 @@ variable "api_internal_host" {
   type        = string
 }
 
-variable "listener_port" {
-  description = "Listener port for the Airflow UI."
+variable "rule_priority" {
+  description = "Priority of this service's host-header rule on the shared HTTPS listener."
   type        = number
-  default     = 80
+  default     = 100
+}
+
+variable "admin_email" {
+  description = "Email address for the Airflow admin account the init task creates."
+  type        = string
+}
+
+variable "admin_username" {
+  description = "Username for the Airflow admin account the init task creates."
+  type        = string
+  default     = "admin"
 }
 
 variable "database_host" {
@@ -201,9 +213,13 @@ variable "core_memory" {
 }
 
 variable "cpu_architecture" {
-  description = "ARM64 or X86_64."
+  description = <<-EOT
+    ARM64 or X86_64. Defaults to X86_64 because that is what CI builds; an
+    ARM64 task definition pulling an amd64 image fails at start with
+    "exec format error". See modules/ecs-task-definition/variables.tf.
+  EOT
   type        = string
-  default     = "ARM64"
+  default     = "X86_64"
 }
 
 variable "parallelism" {
@@ -240,4 +256,13 @@ variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)
   default     = {}
+}
+
+variable "execution_role_name" {
+  description = <<-EOT
+    Name of the ECS task execution role, so this module can grant it read access
+    to the secrets it creates. See the matching output on the cluster module for
+    why the grant is made here rather than there.
+  EOT
+  type        = string
 }

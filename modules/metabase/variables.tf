@@ -39,20 +39,25 @@ variable "log_group_name" {
   type        = string
 }
 
-variable "load_balancer_arn" {
-  description = "Load balancer to publish behind."
+variable "https_listener_arn" {
+  description = "HTTPS listener Metabase attaches its host-header rule to."
   type        = string
 }
 
-variable "load_balancer_dns_name" {
-  description = "The load balancer's hostname, used as Metabase's site URL."
+variable "hostname" {
+  description = <<-EOT
+    Public hostname Metabase answers on, e.g. metabase-nonprod.datvt.me.
+
+    It is both Metabase's site URL -- which it uses to build links in emails
+    and shared questions -- and the host header the load balancer routes on.
+  EOT
   type        = string
 }
 
-variable "listener_port" {
-  description = "Listener port for the Metabase UI."
+variable "rule_priority" {
+  description = "Priority of this service's host-header rule on the shared HTTPS listener."
   type        = number
-  default     = 3000
+  default     = 200
 }
 
 variable "database_host" {
@@ -129,4 +134,12 @@ variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)
   default     = {}
+}
+
+variable "execution_role_name" {
+  description = <<-EOT
+    Name of the ECS task execution role, so this module can grant it read access
+    to the database password it creates.
+  EOT
+  type        = string
 }

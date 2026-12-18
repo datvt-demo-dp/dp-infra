@@ -21,6 +21,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.0"
+    }
   }
 }
 
@@ -43,6 +47,14 @@ locals {
   )
 
   common_environment = {
+    # Shared, not api-server-only. The `airflow users` CLI resolves its
+    # security manager from this: with the auth manager unset it falls back to
+    # AirflowSecurityManagerV2, whose API has no `find_role` or
+    # `get_all_users`, and the init task dies on an AttributeError after the
+    # migrations have already succeeded. The scheduler needs it too, to resolve
+    # permissions the same way the api-server does.
+    AIRFLOW__CORE__AUTH_MANAGER = "airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager"
+
     AIRFLOW__CORE__EXECUTOR                 = "LocalExecutor"
     AIRFLOW__CORE__LOAD_EXAMPLES            = "False"
     AIRFLOW__CORE__DAGS_FOLDER              = "/opt/airflow/dags"
@@ -63,7 +75,7 @@ locals {
     # only the allow-listed CIDRs, so every task would hang and then fail.
     # Pointing it at the API server's private DNS name keeps task execution
     # inside the VPC, where it belongs.
-    AIRFLOW__API__BASE_URL                  = "http://${var.load_balancer_dns_name}"
+    AIRFLOW__API__BASE_URL                  = "https://${var.hostname}"
     AIRFLOW__CORE__EXECUTION_API_SERVER_URL = "http://${var.api_internal_host}:8080/execution/"
 
     # Task logs go to S3 so they survive the task that wrote them. Without this
@@ -109,6 +121,35 @@ resource "aws_secretsmanager_secret" "sql_alchemy_conn" {
 resource "aws_secretsmanager_secret_version" "sql_alchemy_conn" {
   secret_id     = aws_secretsmanager_secret.sql_alchemy_conn.id
   secret_string = local.sql_alchemy_conn
+}
+
+# --- the admin account's password -------------------------------------------
+#
+# Generated here, like the RDS master password and the Fernet key, and for the
+# same reason: the init task needs it at the moment it creates the user, and
+# there is no earlier point at which a human could supply one. It is therefore
+# in the state file. The runbook says to change it from the Airflow UI after
+# the first login, which is the only thing that actually removes it from state.
+
+resource "random_password" "admin" {
+  length = 32
+  # Airflow's CLI takes the password as an argument and bash sees it first;
+  # excluding quotes and backslashes keeps a generated value from ending the
+  # argument early.
+  override_special = "!#%*+-=?_~"
+}
+
+resource "aws_secretsmanager_secret" "admin_password" {
+  name_prefix             = "${var.environment}/airflow/admin-password-"
+  description             = "Airflow ${var.admin_username} account password for ${var.environment}"
+  recovery_window_in_days = var.secret_recovery_window_days
+
+  tags = var.tags
+}
+
+resource "aws_secretsmanager_secret_version" "admin_password" {
+  secret_id     = aws_secretsmanager_secret.admin_password.id
+  secret_string = random_password.admin.result
 }
 
 # --- task role --------------------------------------------------------------
@@ -286,7 +327,9 @@ module "init_task" {
       entry_point = ["/bin/bash", "-c"]
       command     = [local.init_command]
       environment = local.common_environment
-      secrets     = local.common_secrets
+      secrets = merge(local.common_secrets, {
+        AIRFLOW_ADMIN_PASSWORD = aws_secretsmanager_secret.admin_password.arn
+      })
     },
   ]
 }
@@ -295,7 +338,7 @@ locals {
   # RDS creates only `appdb`; Airflow and Metabase each need their own database.
   create_databases_py = <<-PY
     import os
-    from urllib.parse import urlparse
+    from urllib.parse import unquote, urlparse
 
     import psycopg2
 
@@ -304,11 +347,22 @@ locals {
             "postgresql+psycopg2", "postgresql"
         )
     )
+
+    # `unquote`, because the connection string is built with the password
+    # percent-encoded and `urlparse` does not decode it: `.password` hands back
+    # the raw `ab%23cd` substring, which psycopg2 would then send verbatim as
+    # the password. The generated password draws from `!#$%&*()-_=+[]{}<>:?`,
+    # most of which gets escaped, so at 32 characters this fails nearly always
+    # rather than occasionally -- with "password authentication failed for user
+    # dbadmin", which reads like a wrong secret rather than a parsing bug.
+    #
+    # SQLAlchemy decodes it correctly, which is why `airflow db migrate` is
+    # unaffected and only this bootstrap sees it.
     connection = psycopg2.connect(
         host=url.hostname,
         port=url.port,
-        user=url.username,
-        password=url.password,
+        user=unquote(url.username),
+        password=unquote(url.password),
         dbname="appdb",
     )
     connection.autocommit = True
@@ -325,9 +379,27 @@ locals {
   # The script is passed base64-encoded rather than inline: a nested heredoc
   # inside a container command is a quoting accident waiting to happen, and this
   # keeps the Python above readable as Python.
+  # `fab-db migrate` creates the `ab_*` and `session` tables the FAB auth
+  # manager needs. It runs after `db migrate` and before any user is created;
+  # creating a user first fails on the missing tables.
+  #
+  # `users create` is guarded rather than `|| true`: a genuine failure should
+  # stop the task, and only "it already exists" should be tolerated.
   init_command = join(" && ", [
     "python -c \"$(echo ${base64encode(local.create_databases_py)} | base64 -d)\"",
     "airflow db migrate",
+    "airflow fab-db migrate",
+    join(" ", [
+      "if airflow users list --output json | grep -q '\"username\": \"${var.admin_username}\"';",
+      "then echo 'Admin user already exists.';",
+      "else airflow users create",
+      "--username '${var.admin_username}'",
+      "--firstname Platform --lastname Admin",
+      "--role Admin",
+      "--email '${var.admin_email}'",
+      "--password \"$AIRFLOW_ADMIN_PASSWORD\";",
+      "fi",
+    ]),
     "echo 'Airflow metadata database is ready.'",
   ])
 }
@@ -356,12 +428,31 @@ module "api_server_task" {
       command = ["api-server"]
       ports   = [8080]
       environment = merge(local.common_environment, {
-        # SimpleAuthManager with every user an admin. Honest for a demo, and
-        # the reason the load balancer's ingress CIDR must be narrowed: this is
-        # not authentication, it is the absence of it.
-        AIRFLOW__CORE__AUTH_MANAGER                   = "airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager"
-        AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS = "True"
-        AIRFLOW__API__WORKERS                         = "2"
+        # Real accounts, stored in Airflow's own database, with roles. This
+        # replaces SimpleAuthManager + ALL_ADMINS, which was not weak
+        # authentication but the absence of authentication, and which is why
+        # the load balancer's ingress CIDR used to be the only control.
+
+        # TLS terminates at the load balancer, so the API server sees plain
+        # HTTP and would otherwise build `http://` redirects -- which the
+        # browser follows, the redirect listener bounces back to HTTPS, and
+        # login loops forever. ProxyFix makes it trust the load balancer's
+        # X-Forwarded-Proto. These keys live in the `fab` section, not
+        # `webserver`; verified against apache-airflow-providers-fab 3.12.0,
+        # which is what the 3.4.1 constraint file pins.
+        AIRFLOW__FAB__ENABLE_PROXY_FIX  = "True"
+        AIRFLOW__FAB__PROXY_FIX_X_FOR   = "1"
+        AIRFLOW__FAB__PROXY_FIX_X_PROTO = "1"
+        AIRFLOW__FAB__PROXY_FIX_X_HOST  = "1"
+        AIRFLOW__FAB__PROXY_FIX_X_PORT  = "1"
+
+        # Defaults to False, which would let the session cookie travel over
+        # plain HTTP. There is no plain HTTP here, but a cookie that is allowed
+        # to leak is a cookie that eventually does.
+        AIRFLOW__FAB__COOKIE_SECURE   = "True"
+        AIRFLOW__FAB__COOKIE_SAMESITE = "Lax"
+
+        AIRFLOW__API__WORKERS = "2"
       })
       secrets              = local.common_secrets
       health_check_command = "curl --fail --silent http://localhost:8080/api/v2/monitor/health || exit 1"
@@ -386,11 +477,12 @@ module "api_server_service" {
   tags                      = var.tags
 
   load_balancer = {
-    alb_arn           = var.load_balancer_arn
-    listener_port     = var.listener_port
-    container_name    = "api-server"
-    container_port    = 8080
-    health_check_path = "/api/v2/monitor/health"
+    https_listener_arn = var.https_listener_arn
+    host_header        = var.hostname
+    rule_priority      = var.rule_priority
+    container_name     = "api-server"
+    container_port     = 8080
+    health_check_path  = "/api/v2/monitor/health"
   }
 }
 
@@ -479,4 +571,31 @@ resource "aws_cloudwatch_metric_alarm" "core_service_down" {
   ok_actions    = var.alarm_topic_arns
 
   tags = var.tags
+}
+
+# The execution role is created by the cluster module, which cannot be given
+# these ARNs without depending on this module in return. So the grant is made
+# here, over exactly the two secrets this module creates and nothing else.
+#
+# Without it the api-server never starts: the agent fetches injected secrets
+# before the container runs, so a missing grant is not a degraded Airflow but
+# "ResourceInitializationError: unable to pull secrets" and a task that dies
+# before its first log line.
+
+data "aws_iam_policy_document" "execution_secrets" {
+  statement {
+    sid     = "ReadAirflowSecrets"
+    actions = ["secretsmanager:GetSecretValue"]
+
+    resources = [
+      aws_secretsmanager_secret.sql_alchemy_conn.arn,
+      aws_secretsmanager_secret.admin_password.arn,
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "execution_secrets" {
+  name_prefix = "airflow-secrets-"
+  role        = var.execution_role_name
+  policy      = data.aws_iam_policy_document.execution_secrets.json
 }

@@ -72,3 +72,23 @@ output "scale_schedule" {
   description = "When the always-on services run."
   value       = module.environment.scale_schedule
 }
+
+output "certificate_validation_records" {
+  description = "DNS records to add at the registrar so the UI certificate is issued."
+  value       = module.environment.certificate_validation_records
+}
+
+output "ui_dns_records" {
+  description = "CNAME records to add at the registrar so the hostnames reach the load balancer."
+  value       = module.environment.ui_dns_records
+}
+
+output "airflow_admin" {
+  description = "Airflow admin username and the secret holding its generated password."
+  value       = module.environment.airflow_admin
+}
+
+output "airflow_admin_password_secret_arn" {
+  description = "Secret holding the generated Airflow admin password."
+  value       = module.environment.airflow_admin.password_secret_arn
+}

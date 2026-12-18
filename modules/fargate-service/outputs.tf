@@ -13,7 +13,7 @@ output "target_group_arn" {
   value       = try(aws_lb_target_group.this[0].arn, null)
 }
 
-output "listener_port" {
-  description = "Port the service is reachable on, when it is behind the load balancer."
-  value       = try(aws_lb_listener.this[0].port, null)
+output "listener_rule_arn" {
+  description = "Host-header rule routing to this service, when it is behind the load balancer."
+  value       = try(aws_lb_listener_rule.this[0].arn, null)
 }

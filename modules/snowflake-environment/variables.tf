@@ -73,9 +73,24 @@ variable "landing_retention_days" {
     Worth paying for on these two and not on the rest: LANDING is the only copy
     of the change log outside Postgres's WAL, and SNAPSHOTS cannot be rebuilt
     from anything at all.
+
+    Capped by the account's edition, and the cap is low: **Standard allows a
+    maximum of 1 day**, Enterprise allows 90. Anything above the cap fails the
+    apply with "Exceeds maximum allowable retention time", so the default here
+    is the one every edition accepts. Raise it to 7 or more only on Enterprise,
+    where it starts to mean something.
+
+    This matters most for SNAPSHOTS: on Standard, one day of time travel is the
+    entire safety net under the one schema that cannot be rebuilt. The real
+    protection there is `CREATE DATABASE ... CLONE`, not time travel.
   EOT
   type        = number
-  default     = 7
+  default     = 1
+
+  validation {
+    condition     = var.landing_retention_days >= 0 && var.landing_retention_days <= 90
+    error_message = "Time travel is 0-90 days; Standard edition accepts at most 1."
+  }
 }
 
 variable "storage_integration_name" {

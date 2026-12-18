@@ -29,3 +29,25 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "certificate_domain" {
+  description = <<-EOT
+    Domain the TLS certificate is issued for, normally a wildcard.
+
+    A wildcard means one DNS validation record covers every environment and any
+    hostname added later, which matters when DNS is not managed by Terraform.
+  EOT
+  type        = string
+}
+
+variable "certificate_validation_timeout" {
+  description = <<-EOT
+    How long to wait for the certificate to be validated.
+
+    DNS lives outside this configuration, so validation depends on a record
+    somebody adds by hand. The wait is what stops an unissued certificate being
+    attached to the listener.
+  EOT
+  type        = string
+  default     = "60m"
+}

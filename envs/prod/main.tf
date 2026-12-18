@@ -50,14 +50,6 @@ provider "snowflake" {
   role              = var.snowflake_terraform_role
   authenticator     = "SNOWFLAKE_JWT"
   private_key       = file(var.snowflake_private_key_path)
-  preview_features_enabled = [
-    # `snowflake_storage_integration_aws` is behind the preview flag in
-    # provider v2. It is the only way to let Snowflake read S3 with no access
-    # key existing anywhere.
-    "snowflake_storage_integration_aws_resource",
-    # The named external stage dlt COPYs through.
-    "snowflake_stage_external_s3_resource",
-  ]
 }
 
 module "environment" {
@@ -109,6 +101,10 @@ module "environment" {
   alarm_email_subscriptions = var.alarm_email_subscriptions
 
   github_oidc_provider_arn   = var.github_oidc_provider_arn
+  certificate_domain         = var.certificate_domain
+  airflow_hostname           = var.airflow_hostname
+  metabase_hostname          = var.metabase_hostname
+  airflow_admin_email        = var.airflow_admin_email
   deploy_branches            = var.deploy_branches
   allow_pull_request_deploys = var.allow_pull_request_deploys
   state_bucket_arn           = var.state_bucket_arn

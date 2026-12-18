@@ -112,13 +112,38 @@ anywhere. Snowflake has been phasing out single-factor password authentication
 for service users, and a password in a secret store is replayable by anybody who
 reads it.
 
-**No TLS.** The load balancer is HTTP, because there is no custom domain and
-therefore no certificate, and Airflow runs with `SimpleAuthManager` with every
-user an admin. `allowed_ingress_cidrs` is therefore the *entire* access control
-on both UIs. It ships as `0.0.0.0/0` so the first apply works; narrow it to your
-own address before that apply, not after. This is the platform's known weak
-point and it is stated rather than hidden — see `.checkov.yml`, where the
-corresponding checks are skipped with this reason attached.
+**TLS and a real login, instead of an IP allow-list.** The UIs are open to
+`0.0.0.0/0` on purpose. That used to be indefensible — the load balancer served
+plain HTTP and Airflow ran `SimpleAuthManager` with every user an admin, so the
+CIDR list really was the only control — but an allow-list was never security in
+the first place, only a stand-in for the authentication that did not exist. It
+also cannot work when the operator's address is dynamic.
+
+What carries the load now:
+
+* a wildcard ACM certificate on a single HTTPS listener, with host-header rules
+  telling the two UIs apart (`airflow-nonprod.datvt.me`,
+  `metabase-nonprod.datvt.me`);
+* port 80 exists only to redirect, so a password cannot cross the network in
+  clear text because somebody typed a hostname without a scheme;
+* an unmatched `Host` gets a 404, so the load balancer's own hostname exposes
+  nothing;
+* Airflow's FAB auth manager, with real accounts and roles, replacing
+  `SimpleAuthManager`;
+* Metabase's own login, which it always had.
+
+DNS is **not** in Route 53 — the domain is at an external registrar — so the
+certificate's validation record and the two host records are added by hand, once.
+`terraform output certificate_validation_records` and `terraform output
+ui_dns_records` print exactly what to add. ACM reuses one validation record per
+domain per account and region, so a wildcard means that happens once rather than
+per hostname per environment.
+
+**What is still missing** is rate limiting on the two login pages, and managed
+rule coverage: there is no WAF, because a web ACL costs more per month than the
+load balancer. That is the honest weak point now, and `.checkov.yml` says so
+where it skips `CKV2_AWS_28`. Everything behind an open port requires a
+password; nothing behind it is unauthenticated.
 
 ## Getting it running
 

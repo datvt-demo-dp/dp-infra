@@ -31,17 +31,13 @@ skip-check:
   - CKV_AWS_18   # S3 access logging
   - CKV_AWS_91   # ALB access logging
 
-  # No WAF. The load balancer is already restricted to an allow-listed CIDR,
-  # which is a tighter control than any rule set, and a WAF web ACL costs more
-  # per month than the load balancer.
+  # No WAF, and this is now the weakest point rather than a free pass. The load
+  # balancer is open to 0.0.0.0/0 because the operator's address is dynamic, so
+  # the protection is TLS plus a real login on both UIs -- not a network
+  # boundary. What is missing is rate limiting on those two login pages and
+  # managed rule coverage. A web ACL is ~$6-10/month; accepted for now,
+  # deliberately, and the first thing to revisit if the logs show probing.
   - CKV2_AWS_28  # ALB protected by WAF
-
-  # HTTP, not HTTPS. There is no custom domain and therefore no certificate.
-  # This is the platform's known weak point; it is why `allowed_ingress_cidrs`
-  # exists and why the README says to narrow it.
-  - CKV_AWS_2    # ALB listener uses HTTPS
-  - CKV_AWS_103  # ALB uses TLS 1.2
-  - CKV2_AWS_20  # HTTP redirected to HTTPS
 
   # Fargate tasks run in public subnets with public IPs and no inbound rules,
   # because the alternative is a NAT gateway that costs more per month than
@@ -142,11 +138,25 @@ skip-check:
   # `map_public_ip_on_launch` is what makes it work.
   - CKV_AWS_130  # subnet assigns a public IP by default
 
-  # The HTTP listener/target group pair is the same no-certificate decision as
-  # CKV_AWS_2 above; this check reports it a second time, per target group.
+  # Target groups speak plain HTTP to the containers. TLS terminates at the
+  # load balancer -- the normal shape -- and the service security group admits
+  # nothing but the load balancer, so the cleartext hop never leaves the VPC.
+  # Re-encrypting it would mean a certificate per task and gains nothing here.
   - CKV_AWS_378  # load balancer uses HTTP
 
   # `aws_availability_zones` is filtered to `available` zones and the module
   # takes the first two. If AWS adds a zone, the subnet set does not change,
   # because the count is fixed at two rather than derived from the data source.
   - CKV_AWS_394  # availability zone data source pins zone identity
+
+  # The UI certificate is a wildcard, `*.datvt.me`. The risk the check names is
+  # real: one certificate covers every subdomain, so a compromised key is a
+  # compromised domain rather than a compromised host. Two things bound it here.
+  # The private key is generated inside ACM and cannot be exported -- there is no
+  # copy on a host to steal -- and the certificate is attached to one load
+  # balancer. The alternative is a certificate per hostname, which means a
+  # separate DNS validation record per environment at the registrar, added by
+  # hand, every time a hostname is added. Accepted for a platform whose
+  # subdomains are all its own; revisit if datvt.me ever hosts anything that is
+  # not this platform.
+  - CKV2_AWS_71  # ACM certificate domain name includes a wildcard

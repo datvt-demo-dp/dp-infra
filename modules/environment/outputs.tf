@@ -1,5 +1,5 @@
 output "airflow_url" {
-  description = "Where the Airflow UI is reachable. HTTP, and open to the allow-listed CIDRs only."
+  description = "Where the Airflow UI is reachable. HTTPS, behind a real login."
   value       = module.airflow.ui_url
 }
 
@@ -108,4 +108,34 @@ output "ads_api_internal_url" {
 output "scale_schedule" {
   description = "When the always-on services run, if the schedule is enabled."
   value       = try(module.scale_schedule[0].schedule_summary, "always on")
+}
+
+output "certificate_validation_records" {
+  description = <<-EOT
+    DNS records the certificate needs in order to be issued.
+
+    DNS is not managed here, so these are added by hand at the registrar. A
+    registrar whose host field is relative to the zone wants `name` with the
+    domain suffix stripped.
+  EOT
+  value       = module.load_balancer.certificate_validation_records
+}
+
+output "ui_dns_records" {
+  description = "CNAME records to create at the registrar so the hostnames reach the load balancer."
+  value = [
+    for host in [var.airflow_hostname, var.metabase_hostname] : {
+      type  = "CNAME"
+      name  = host
+      value = module.load_balancer.dns_name
+    }
+  ]
+}
+
+output "airflow_admin" {
+  description = "Airflow admin username and the secret holding its generated password."
+  value = {
+    username            = module.airflow.admin_username
+    password_secret_arn = module.airflow.admin_password_secret_arn
+  }
 }

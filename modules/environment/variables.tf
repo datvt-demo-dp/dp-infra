@@ -65,8 +65,8 @@ variable "allowed_ingress_cidrs" {
   description = <<-EOT
     Networks allowed to reach the Airflow and Metabase UIs.
 
-    There is no TLS and Airflow runs with SimpleAuthManager, so this is the
-    entire access control on both UIs. Narrow it to your own address.
+    No longer the only access control: TLS terminates at the load balancer and
+    both UIs have real logins. Open here is a choice, not an oversight.
   EOT
   type        = list(string)
 }
@@ -337,4 +337,33 @@ variable "tags" {
   description = "Extra tags, merged with the platform's own."
   type        = map(string)
   default     = {}
+}
+
+# --- public hostnames and TLS -----------------------------------------------
+
+variable "certificate_domain" {
+  description = <<-EOT
+    Domain the UI certificate is issued for, normally a wildcard such as
+    `*.example.com`.
+
+    A wildcard is deliberate: DNS is not managed by Terraform here, so a
+    wildcard means one validation record is added by hand once, rather than one
+    per hostname per environment.
+  EOT
+  type        = string
+}
+
+variable "airflow_hostname" {
+  description = "Public hostname the Airflow UI answers on."
+  type        = string
+}
+
+variable "metabase_hostname" {
+  description = "Public hostname Metabase answers on."
+  type        = string
+}
+
+variable "airflow_admin_email" {
+  description = "Email address for the Airflow admin account created at init."
+  type        = string
 }

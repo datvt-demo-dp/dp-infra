@@ -27,9 +27,11 @@ variable "allowed_ingress_cidrs" {
   description = <<-EOT
     Networks allowed to reach the Airflow and Metabase UIs.
 
-    There is no TLS and Airflow runs with SimpleAuthManager, so this list is
-    the entire access control on both UIs. `0.0.0.0/0` here means they are open
-    to the internet with no password; narrow it before the first apply.
+    No longer the only access control. TLS terminates at the load balancer,
+    port 80 only redirects, Airflow has real accounts with roles and Metabase
+    has its own login -- so `0.0.0.0/0` is a deliberate choice here, not a gap.
+    Narrow it anyway if every operator has a static address; it is defence in
+    depth, just not the only defence.
   EOT
   type        = list(string)
 }
@@ -59,9 +61,24 @@ variable "log_retention_days" {
 }
 
 variable "cpu_architecture" {
-  description = "ARM64 or X86_64."
+  description = <<-EOT
+    ARM64 or X86_64 for every task in this environment.
+
+    X86_64, matching what CI actually builds. ARM64 Fargate is around 20%
+    cheaper and is the better end state, but the pipeline and dbt repositories
+    build amd64 only: a GitHub-hosted runner is amd64, and producing arm64 there
+    means QEMU emulation, which is slow for images that compile Python wheels.
+
+    The mismatch does not degrade, it stops the platform dead: an ARM64 task
+    definition pulling an amd64 image dies at start with
+    `exec /bin/bash: exec format error`, before a single application log line,
+    and the task looks like a crash loop with nothing in it to read.
+
+    To move to ARM64, add `platforms: linux/arm64` to the build steps in
+    data-platform-pipelines and data-platform-dbt first, then change this.
+  EOT
   type        = string
-  default     = "ARM64"
+  default     = "X86_64"
 }
 
 # --- database ---------------------------------------------------------------
@@ -309,4 +326,26 @@ variable "scale_timezone" {
   description = "Timezone for the schedule."
   type        = string
   default     = "UTC"
+}
+
+# --- public hostnames and TLS -----------------------------------------------
+
+variable "certificate_domain" {
+  description = "Domain the UI certificate is issued for, normally a wildcard."
+  type        = string
+}
+
+variable "airflow_hostname" {
+  description = "Public hostname the Airflow UI answers on."
+  type        = string
+}
+
+variable "metabase_hostname" {
+  description = "Public hostname Metabase answers on."
+  type        = string
+}
+
+variable "airflow_admin_email" {
+  description = "Email address for the Airflow admin account created at init."
+  type        = string
 }

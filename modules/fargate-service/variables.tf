@@ -68,10 +68,18 @@ variable "service_discovery_arn" {
 }
 
 variable "load_balancer" {
-  description = "Load balancer attachment. Null for a service with no inbound traffic."
+  description = <<-EOT
+    Load balancer attachment. Null for a service with no inbound traffic.
+
+    The service attaches a host-header rule to a listener it does not own,
+    rather than creating a listener of its own: there is one HTTPS listener per
+    environment and the certificate lives with it. `rule_priority` must be
+    unique across the services sharing that listener.
+  EOT
   type = object({
-    alb_arn              = string
-    listener_port        = number
+    https_listener_arn   = string
+    host_header          = string
+    rule_priority        = number
     container_name       = string
     container_port       = number
     health_check_path    = optional(string, "/")

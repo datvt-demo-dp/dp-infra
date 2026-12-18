@@ -46,21 +46,25 @@ resource "aws_lb_target_group" "this" {
   }
 }
 
-# One listener per service, on its own port, rather than one listener with
-# host-header rules. There is no custom domain in this platform, so every
-# request arrives at the same ALB hostname and a host header could not tell the
-# two UIs apart. A second listener costs nothing; a second ALB would cost about
-# $17 a month.
-resource "aws_lb_listener" "this" {
+# A host-header rule on the environment's shared HTTPS listener, rather than a
+# listener of this service's own. TLS terminates at the load balancer, so the
+# target group stays plain HTTP inside the VPC -- that is the normal shape, and
+# the security group admits nothing but the load balancer anyway.
+resource "aws_lb_listener_rule" "this" {
   count = var.load_balancer == null ? 0 : 1
 
-  load_balancer_arn = var.load_balancer.alb_arn
-  port              = var.load_balancer.listener_port
-  protocol          = "HTTP"
+  listener_arn = var.load_balancer.https_listener_arn
+  priority     = var.load_balancer.rule_priority
 
-  default_action {
+  action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.this[0].arn
+  }
+
+  condition {
+    host_header {
+      values = [var.load_balancer.host_header]
+    }
   }
 
   tags = merge(var.tags, { Name = "${var.name_prefix}-${var.service_name}" })
@@ -125,5 +129,5 @@ resource "aws_ecs_service" "this" {
     ]
   }
 
-  depends_on = [aws_lb_listener.this]
+  depends_on = [aws_lb_listener_rule.this]
 }

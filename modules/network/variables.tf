@@ -33,9 +33,9 @@ variable "allowed_ingress_cidrs" {
   description = <<-EOT
     Networks allowed to reach the Airflow UI and Metabase.
 
-    There is no TLS and no custom domain in this platform, so this is the only
-    thing standing between the UIs and the internet. Narrow it to your own
-    address rather than leaving it open.
+    Defence in depth, not the only defence: TLS terminates at the load balancer
+    and both UIs require a login. Narrow it to known addresses where every
+    operator has a static one; open is a legitimate choice where they do not.
   EOT
   type        = list(string)
 
@@ -46,9 +46,15 @@ variable "allowed_ingress_cidrs" {
 }
 
 variable "ui_listener_ports" {
-  description = "Load balancer listener ports to open: one per user interface."
+  description = <<-EOT
+    Load balancer listener ports to open.
+
+    443 serves every UI, told apart by host header; 80 exists only to redirect
+    to it. Nothing is served in clear text, which is what makes opening these
+    to the internet acceptable.
+  EOT
   type        = list(number)
-  default     = [80, 3000]
+  default     = [80, 443]
 }
 
 variable "tags" {

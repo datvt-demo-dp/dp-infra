@@ -1,6 +1,6 @@
 output "ui_url" {
   description = "Where Metabase is reachable."
-  value       = "http://${var.load_balancer_dns_name}:${var.listener_port}"
+  value       = "https://${var.hostname}"
 }
 
 output "service_name" {

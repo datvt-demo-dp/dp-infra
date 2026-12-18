@@ -121,9 +121,43 @@ In `envs/nonprod/terraform.tfvars` and `envs/prod/terraform.tfvars`:
 - `snowflake_organization_name`, `snowflake_account_name`
 - the three `snowflake_*_public_key` values `make keys` printed
 - `github_oidc_provider_arn`, `state_bucket_arn`
-- **`allowed_ingress_cidrs`** — narrow it from `0.0.0.0/0` to your own address.
-  There is no TLS and Airflow has no login; this list is the whole of the access
-  control on both UIs.
+- `certificate_domain` — the wildcard the UI certificate is issued for, e.g.
+  `*.datvt.me`
+- `airflow_hostname`, `metabase_hostname` — the public names the UIs answer on
+- `airflow_admin_email` — the address on the Airflow admin account
+- `allowed_ingress_cidrs` — `0.0.0.0/0` is a legitimate setting now: TLS
+  terminates at the load balancer and both UIs require a login. Narrow it only
+  if every operator has a static address; it is defence in depth, not the
+  defence.
+
+### 5b. DNS, at the registrar
+
+DNS is not managed by Terraform. Two rounds of records, in this order.
+
+**Before the first apply** — the certificate cannot issue, and the HTTPS
+listener cannot attach it, until this exists:
+
+```bash
+cd envs/nonprod && terraform apply \
+  -target='module.environment.module.load_balancer.aws_acm_certificate.ui'
+terraform output certificate_validation_records
+```
+
+Add that CNAME at the registrar. A registrar whose host field is relative to
+the zone — Namecheap's is — wants the name with `.<domain>.` stripped: enter
+`_abc123`, not `_abc123.datvt.me`, or you create `_abc123.datvt.me.datvt.me`
+and validation never completes. ACM reuses one validation record per domain per
+account and region, so this is done **once**, not per hostname or per
+environment.
+
+**After the apply**, point the hostnames at the load balancer:
+
+```bash
+terraform output ui_dns_records
+```
+
+Two CNAMEs, both to the load balancer's hostname. CNAME rather than A: the
+load balancer's addresses change.
 
 ### 6. Apply nonprod
 
@@ -204,6 +238,26 @@ make ingest ENV=nonprod       # first CDC run: creates the slot, lands the snaps
 ./scripts/run-task.sh nonprod nonprod-ingestion ingest-ads
 ./scripts/run-task.sh nonprod nonprod-dbt-runner dbt build
 ```
+
+### 9b. Sign in to Airflow
+
+The init task creates one admin account. Terraform generates its password, so
+the password is in the state file until you change it:
+
+```bash
+cd envs/nonprod && terraform output airflow_admin
+aws secretsmanager get-secret-value \
+  --secret-id "$(terraform output -raw airflow_admin_password_secret_arn)" \
+  --query SecretString --output text
+```
+
+Change it from the Airflow UI after the first login. That is the only thing
+that actually removes it from state; rotating the secret alone does not, since
+Airflow stores a hash of its own.
+
+To add more people, create them as Airflow users with a role narrower than
+`Admin` — everyone who gets past the login is otherwise an administrator, which
+one account makes easy to forget.
 
 ### 10. Metabase
 
