@@ -1,0 +1,44 @@
+-- Developer access to NONPROD: own `<prefix>_*` schemas, read-only on the rest.
+--
+-- Run once as ACCOUNTADMIN. For another developer, repeat the last block with
+-- their name and key. Not in Terraform yet: there is one developer.
+USE ROLE ACCOUNTADMIN;
+USE WAREHOUSE NONPROD_TRANSFORMING_WH;
+
+CREATE ROLE IF NOT EXISTS NONPROD_DEVELOPER
+  COMMENT = 'Developers: create their own prefixed schemas, read everything else';
+GRANT ROLE NONPROD_DEVELOPER TO ROLE SYSADMIN;
+GRANT USAGE, CREATE SCHEMA ON DATABASE NONPROD TO ROLE NONPROD_DEVELOPER;
+GRANT USAGE ON WAREHOUSE NONPROD_LOADING_WH TO ROLE NONPROD_DEVELOPER;
+GRANT USAGE ON WAREHOUSE NONPROD_TRANSFORMING_WH TO ROLE NONPROD_DEVELOPER;
+GRANT USAGE ON WAREHOUSE NONPROD_REPORTING_WH TO ROLE NONPROD_DEVELOPER;
+
+-- Read the shared schemas. Future grants are per schema on purpose: Snowflake
+-- ignores database-level ones wherever a schema has its own, as these do.
+EXECUTE IMMEDIATE $$
+DECLARE
+  shared CURSOR FOR SELECT COLUMN1 AS name FROM VALUES
+    ('LANDING'), ('RAW_HISTORY'), ('SNAPSHOTS'), ('STAGING'), ('INTERMEDIATE'), ('MARTS');
+BEGIN
+  FOR s IN shared DO
+    LET target STRING := 'NONPROD.' || s.name;
+    EXECUTE IMMEDIATE 'GRANT USAGE ON SCHEMA ' || target || ' TO ROLE NONPROD_DEVELOPER';
+    EXECUTE IMMEDIATE 'GRANT SELECT ON ALL TABLES IN SCHEMA ' || target || ' TO ROLE NONPROD_DEVELOPER';
+    EXECUTE IMMEDIATE 'GRANT SELECT ON FUTURE TABLES IN SCHEMA ' || target || ' TO ROLE NONPROD_DEVELOPER';
+    EXECUTE IMMEDIATE 'GRANT SELECT ON ALL VIEWS IN SCHEMA ' || target || ' TO ROLE NONPROD_DEVELOPER';
+    EXECUTE IMMEDIATE 'GRANT SELECT ON FUTURE VIEWS IN SCHEMA ' || target || ' TO ROLE NONPROD_DEVELOPER';
+  END FOR;
+END;
+$$;
+
+-- Once prod exists, to read it from here as well:
+-- GRANT USAGE ON DATABASE PROD TO ROLE NONPROD_DEVELOPER;  -- then schemas and tables as above
+
+-- One developer. The public key is the .pub file's body, without BEGIN/END.
+CREATE USER IF NOT EXISTS DAT_DEV
+  TYPE = SERVICE
+  DEFAULT_ROLE = NONPROD_DEVELOPER
+  DEFAULT_WAREHOUSE = NONPROD_TRANSFORMING_WH
+  COMMENT = 'Local development, schemas DAT_DEV_*';
+ALTER USER DAT_DEV SET RSA_PUBLIC_KEY = '&public_key';
+GRANT ROLE NONPROD_DEVELOPER TO USER DAT_DEV;

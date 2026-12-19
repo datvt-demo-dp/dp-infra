@@ -8,13 +8,13 @@
 #
 # What this covers, deliberately:
 #
-#   network, S3, Secrets Manager, ECS cluster and the four task definitions.
+#   network, S3, Secrets Manager, ECS cluster, and the two task definitions the
+#   local Airflow launches.
 #
 # What it does not, and why:
 #
-#   * Snowflake. There is no local Snowflake, and pretending otherwise with a
-#     stub would prove nothing. The Snowflake modules are excluded entirely
-#     rather than stubbed.
+#   * Snowflake. There is no local Snowflake. The tasks below load into the real
+#     nonprod database, but only into the developer's own prefixed schemas.
 #   * RDS, the load balancer, the services and the Lambda. Floci's support for
 #     these varies by version and they need Docker-backed emulation; a run that
 #     half-works is worse than one that declares its scope. `make local-apply`
@@ -131,42 +131,92 @@ module "cluster" {
   tags                        = local.tags
 }
 
-# One task definition, to prove the module's JSON is well formed and that ECS
-# accepts it. The compose stack is what actually runs the containers locally --
-# `docker run` on the same image, which is the point of containerising the
-# tasks in the first place.
+# The developer's own Snowflake key, created with scripts/snowflake-developer.sql.
+resource "aws_secretsmanager_secret" "developer_key" {
+  name_prefix             = "${local.environment}/snowflake-developer-key-"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "developer_key" {
+  secret_id     = aws_secretsmanager_secret.developer_key.id
+  secret_string = file("../.keys/snowflake_${var.dev_prefix}_key.p8")
+}
+
+# The tasks the local Airflow launches, from images built on this machine. Floci
+# starts them as containers on the compose network, so compose service names
+# resolve. Same shape as modules/environment; only the values differ.
 module "ingestion_task" {
   source = "../modules/ecs-task-definition"
 
-  name_prefix              = local.environment
-  task_name                = "ingestion"
-  aws_region               = "ap-southeast-2"
-  cpu                      = "1024"
-  memory                   = "2048"
-  cpu_architecture         = "X86_64"
-  execution_role_arn       = module.cluster.task_execution_role_arn
-  registry_credentials_arn = module.cluster.ghcr_secret_arn
-  log_group_name           = module.cluster.log_group_name
-  tags                     = local.tags
+  name_prefix        = local.environment
+  task_name          = "ingestion"
+  aws_region         = "ap-southeast-2"
+  cpu                = "1024"
+  memory             = "4096"
+  execution_role_arn = module.cluster.task_execution_role_arn
+  log_group_name     = module.cluster.log_group_name
+  tags               = local.tags
 
   containers = [
     {
       name    = "ingestion"
-      image   = "ghcr.io/il-demo-datvt/data-platform-pipelines/ingestion:local"
-      command = ["check-config"]
+      image   = "data-platform/ingestion:local"
+      command = ["dataplatform", "check-config"]
 
       environment = {
-        DP_ENVIRONMENT    = local.environment
-        DP_DESTINATION    = "duckdb"
-        DP_STAGING_BUCKET = module.buckets.dlt_staging_bucket
+        DP_ENVIRONMENT         = local.environment
+        DP_SNOWFLAKE_ACCOUNT   = var.snowflake_account
+        DP_SNOWFLAKE_USER      = var.dev_prefix
+        DP_SNOWFLAKE_ROLE      = "NONPROD_DEVELOPER"
+        DP_SNOWFLAKE_WAREHOUSE = "NONPROD_LOADING_WH"
+        DP_SNOWFLAKE_DATABASE  = "NONPROD"
+        DP_LANDING_SCHEMA      = "${var.dev_prefix}_landing"
+        DP_APPDB_DSN           = "postgresql://postgres:postgres@postgres:5432/appdb"
+        DP_APPDB_TABLES        = join(",", var.appdb_tables)
+        DP_ADS_API_BASE_URL    = "http://ads-api:8000"
+        DP_ADS_API_KEY         = "local-dev-key"
       }
 
       secrets = {
-        DP_DISCORD_WEBHOOK_URL = module.secrets.discord_webhook_arn
-        DP_ADS_API_KEY         = module.secrets.ads_api_key_arn
+        DP_SNOWFLAKE_PRIVATE_KEY = aws_secretsmanager_secret.developer_key.arn
+      }
+    },
+  ]
+}
+
+module "dbt_task" {
+  source = "../modules/ecs-task-definition"
+
+  name_prefix        = local.environment
+  task_name          = "dbt-runner"
+  aws_region         = "ap-southeast-2"
+  cpu                = "1024"
+  memory             = "2048"
+  execution_role_arn = module.cluster.task_execution_role_arn
+  log_group_name     = module.cluster.log_group_name
+  tags               = local.tags
+
+  containers = [
+    {
+      name    = "dbt-runner"
+      image   = "data-platform/dbt-runner:local"
+      command = ["dbt", "build"]
+
+      environment = {
+        DBT_TARGET              = local.environment
+        DBT_PROFILES_DIR        = "/app"
+        DBT_DEV_PREFIX          = var.dev_prefix
+        DBT_LANDING_SCHEMA      = "${var.dev_prefix}_landing"
+        DBT_SNOWFLAKE_ACCOUNT   = var.snowflake_account
+        DBT_SNOWFLAKE_USER      = var.dev_prefix
+        DBT_SNOWFLAKE_ROLE      = "NONPROD_DEVELOPER"
+        DBT_SNOWFLAKE_WAREHOUSE = "NONPROD_TRANSFORMING_WH"
+        DBT_SNOWFLAKE_DATABASE  = "NONPROD"
       }
 
-      readonly_root_filesystem = true
+      secrets = {
+        DBT_SNOWFLAKE_PRIVATE_KEY = aws_secretsmanager_secret.developer_key.arn
+      }
     },
   ]
 }

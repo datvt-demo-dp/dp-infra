@@ -74,7 +74,9 @@ local-down: ## Stop and remove Floci
 
 .PHONY: local-apply
 local-apply: ## Apply the local configuration against Floci
-	cd local && $(TF) init -backend=false -input=false && $(TF) apply -auto-approve
+	cd local && $(TF) init -input=false && $(TF) apply -auto-approve \
+		-replace=module.ingestion_task.aws_ecs_task_definition.this \
+		-replace=module.dbt_task.aws_ecs_task_definition.this
 
 .PHONY: local-destroy
 local-destroy: ## Destroy the local configuration

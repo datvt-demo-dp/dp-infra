@@ -18,12 +18,7 @@ output "ingestion_task_family" {
   value       = module.ingestion_task.family
 }
 
-output "what_this_proves" {
-  description = "An honest summary of the scope of this configuration."
-  value = join(" ", [
-    "The network, bucket, secret, cluster and task-definition modules apply",
-    "cleanly and produce the resources they describe. It does not exercise",
-    "Snowflake, RDS, the load balancer or the services: see the comment at the",
-    "top of main.tf.",
-  ])
+output "subnet_ids" {
+  description = "Subnets the local Airflow launches its tasks in."
+  value       = join(",", module.network.public_subnet_ids)
 }

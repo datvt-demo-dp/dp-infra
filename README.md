@@ -172,8 +172,9 @@ schedule.
 ## Local development
 
 ```bash
-make local        # start Floci and apply the local configuration
-make local-destroy && make local-down
+make local-apply    # apply to the Floci of the pipelines repository's compose stack
+make local-destroy
+# or `make local` to start a Floci on its own
 ```
 
 **What this proves, and what it does not.** Floci emulates the AWS API locally,
@@ -182,11 +183,13 @@ modules against it — 69 resources, including a task definition that can be rea
 back and checked. That catches a mistake in the networking or the IAM wiring in
 seconds instead of eight minutes into a real apply.
 
-It does not cover Snowflake, RDS, the load balancer, the services or the Lambda.
-There is no local Snowflake, and stubbing one would prove nothing; the rest need
-Docker-backed emulation whose behaviour varies by Floci version. The scope is
-declared at the top of `local/main.tf` and in its `what_this_proves` output
-rather than left for someone to discover.
+The task definitions are the ones the local Airflow launches. They load into
+your own `dat_dev_*` schemas in nonprod Snowflake, with the key made for
+`scripts/snowflake-developer.sql`.
+
+It does not cover RDS, the load balancer, the services or the Lambda.
+They need Docker-backed emulation whose behaviour varies by Floci version. The scope is
+declared at the top of `local/main.tf`.
 
 The containers themselves run locally through the compose stack in the
 pipelines repository, which is the more useful half of local development: the
