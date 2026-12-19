@@ -301,12 +301,6 @@ variable "allow_pull_request_deploys" {
   default     = false
 }
 
-variable "state_bucket_arn" {
-  description = "Terraform state bucket, denied to the Terraform role's destructive actions."
-  type        = string
-  default     = null
-}
-
 # --- cost control ---------------------------------------------------------------
 
 variable "enable_scale_schedule" {

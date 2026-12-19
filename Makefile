@@ -1,8 +1,8 @@
 # Developer entry points.
 #
 # Anything touching a real environment goes through the workflows, not this
-# file: `make plan ENV=prod` exists for reading, and an apply to prod happens on
-# a merge to main with a required reviewer.
+# file: `make plan ENV=prod` exists for reading, and an apply to prod is
+# the "Apply prod" workflow, started by hand.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
@@ -53,25 +53,6 @@ check-all: fmt-check validate lint security ## Everything CI runs
 
 # --- local, against Floci ------------------------------------------------------
 
-.PHONY: local-up
-local-up: ## Start Floci
-	docker run -d --name dp-floci \
-		-p 4566:4566 \
-		-v /var/run/docker.sock:/var/run/docker.sock \
-		floci/floci:2.7.0
-	@echo "Waiting for Floci..."
-	@for attempt in $$(seq 1 30); do \
-		curl -sf http://localhost:4566/_localstack/health >/dev/null && break; \
-		sleep 2; \
-	done
-	@curl -sf http://localhost:4566/_localstack/health >/dev/null \
-		&& echo "Floci is up on :4566" \
-		|| { echo "Floci did not come up"; exit 1; }
-
-.PHONY: local-down
-local-down: ## Stop and remove Floci
-	-docker rm -f dp-floci
-
 .PHONY: local-apply
 local-apply: ## Apply the local configuration against Floci
 	cd local && $(TF) init -input=false && $(TF) apply -auto-approve \
@@ -81,9 +62,6 @@ local-apply: ## Apply the local configuration against Floci
 .PHONY: local-destroy
 local-destroy: ## Destroy the local configuration
 	cd local && $(TF) destroy -auto-approve
-
-.PHONY: local
-local: local-up local-apply ## Start Floci and apply
 
 # --- real environments -----------------------------------------------------------
 
@@ -136,7 +114,7 @@ backfill: ## Create the application schema and 120 days of history in $(ENV)
 ingest: ## Run the CDC pipeline in $(ENV) now, instead of waiting for the schedule
 	@# The first run creates the publication and slot and lands the initial
 	@# snapshot by itself; there is no separate bootstrap step.
-	./scripts/run-task.sh $(ENV) $(ENV)-ingestion ingest-app-db
+	./scripts/run-task.sh $(ENV) $(ENV)-ingestion dataplatform ingest-app-db
 
 .PHONY: urls
 urls: ## Print where the UIs are

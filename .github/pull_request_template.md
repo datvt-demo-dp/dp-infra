@@ -9,13 +9,11 @@ did not do before? -->
 
 ## The plan
 
-<!-- CI posts a plan for both environments and updates the comment in place.
-Read both before approving: a change meant for nonprod that also appears in
-prod's plan is the thing this section exists to catch. -->
+<!-- CI posts a plan for nonprod and updates the comment in place. Prod is not
+planned until envs/prod/terraform.tfvars is filled in. -->
 
 - [ ] I have read the plan for **nonprod**
-- [ ] I have read the plan for **prod**
-- [ ] Nothing in either plan destroys or replaces something I did not intend
+- [ ] Nothing in it destroys or replaces something I did not intend
 
 ## Checks
 

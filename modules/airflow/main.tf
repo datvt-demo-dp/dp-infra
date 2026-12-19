@@ -99,7 +99,6 @@ locals {
     DP_INGESTION_TASK_DEFINITION = var.ingestion_task_family
     DP_DBT_TASK_DEFINITION       = var.dbt_task_family
     DP_TASK_LOG_GROUP            = var.log_group_name
-    DP_AWS_REGION                = data.aws_region.current.region
   }
 
   common_secrets = {

@@ -8,11 +8,6 @@ output "metabase_url" {
   value       = module.metabase.ui_url
 }
 
-output "load_balancer_dns_name" {
-  description = "The load balancer's hostname."
-  value       = module.load_balancer.dns_name
-}
-
 output "database_endpoint" {
   description = "RDS endpoint. Private: reachable only from the Fargate services."
   value       = module.database.endpoint
@@ -70,13 +65,12 @@ output "secrets_to_populate" {
 output "snowflake" {
   description = "Everything the pipelines and dbt need to connect to Snowflake."
   value = {
-    account             = var.snowflake_account
-    database            = module.snowflake.database
-    warehouses          = module.snowflake.warehouses
-    roles               = module.snowflake.roles
-    service_users       = module.snowflake.service_users
-    storage_integration = module.snowflake_storage_integration.integration_name
-    resource_monitor    = module.snowflake.resource_monitor
+    account          = var.snowflake_account
+    database         = module.snowflake.database
+    warehouses       = module.snowflake.warehouses
+    roles            = module.snowflake.roles
+    service_users    = module.snowflake.service_users
+    resource_monitor = module.snowflake.resource_monitor
   }
 }
 
@@ -93,11 +87,6 @@ output "metabase_connection" {
 output "alarm_topic_arn" {
   description = "SNS topic the alarms publish to."
   value       = module.alerts.topic_arn
-}
-
-output "airflow_execution_api_url" {
-  description = "Where task runners report their state. Private: it must not go via the load balancer."
-  value       = "http://${local.airflow_api_host}:8080/execution/"
 }
 
 output "ads_api_internal_url" {

@@ -296,12 +296,6 @@ variable "allow_pull_request_deploys" {
   default     = false
 }
 
-variable "state_bucket_arn" {
-  description = "Terraform state bucket, from bootstrap's output."
-  type        = string
-  default     = null
-}
-
 # --- cost control ------------------------------------------------------------------
 
 variable "enable_scale_schedule" {

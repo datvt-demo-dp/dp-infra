@@ -93,10 +93,10 @@ repositories; put the environment-scoped secrets in them.
 `apply prod` workflow names `environment: prod` so that a required reviewer
 would hold it, but required reviewers — like branch protection and rulesets —
 are a paid feature for **private** repositories, and `il-demo-datvt` is on the
-free plan. GitHub refuses the rule with HTTP 422. So today a merge to `main`
-applies to production with nobody approving it.
+free plan. GitHub refuses the rule with HTTP 422. So prod is applied only by
+starting the workflow by hand; a merge to `main` applies nothing.
 
-Three ways out, in the order I would consider them:
+Two ways to make the gate real:
 
 1. **GitHub Team** ($4/user/month) turns on rulesets, branch protection and
    required reviewers, and every workflow in these repositories starts
@@ -105,10 +105,6 @@ Three ways out, in the order I would consider them:
    repos. Nothing here contains a credential — secrets are GitHub secrets and
    Secrets Manager placeholders — so this is viable, but it also publishes the
    account structure and the Snowflake object names.
-3. **Leave it, and do not push to `main`.** Deploy nonprod from `nonprod`, and
-   run `apply prod` only by `workflow_dispatch`, which is a deliberate act.
-   `.github/workflows/deploy-prod.yml` would need its `push` trigger removing
-   for that to be enforced rather than merely intended.
 
 Until one of those is chosen, treat `main` as protected by convention. The
 CODEOWNERS files are committed and will start being enforced the moment
@@ -120,7 +116,7 @@ In `envs/nonprod/terraform.tfvars` and `envs/prod/terraform.tfvars`:
 
 - `snowflake_organization_name`, `snowflake_account_name`
 - the three `snowflake_*_public_key` values `make keys` printed
-- `github_oidc_provider_arn`, `state_bucket_arn`
+- `github_oidc_provider_arn`
 - `certificate_domain` — the wildcard the UI certificate is issued for, e.g.
   `*.datvt.me`
 - `airflow_hostname`, `metabase_hostname` — the public names the UIs answer on
@@ -169,10 +165,6 @@ make apply ENV=nonprod
 ```
 
 Expect 10–15 minutes, nearly all of it RDS.
-
-**If the Snowflake storage integration fails to create**, the usual cause is the
-`ACCOUNTADMIN` grant not having taken effect. Re-run the apply; the integration
-and its IAM trust converge in one pass by design.
 
 ### 7. Populate the secrets
 
@@ -235,7 +227,7 @@ assets. Or from the command line:
 
 ```bash
 make ingest ENV=nonprod       # first CDC run: creates the slot, lands the snapshot
-./scripts/run-task.sh nonprod nonprod-ingestion ingest-ads
+./scripts/run-task.sh nonprod nonprod-ingestion dataplatform ingest-ads
 ./scripts/run-task.sh nonprod nonprod-dbt-runner dbt build
 ```
 
@@ -333,7 +325,7 @@ That **discards the change log**. Everything after the last successful load is
 gone from the WAL, so the next run needs a fresh initial snapshot:
 
 ```bash
-./scripts/run-task.sh nonprod nonprod-ingestion ingest-app-db --reset
+./scripts/run-task.sh nonprod nonprod-ingestion dataplatform ingest-app-db --reset
 ```
 
 The landing zone is append-only, so the old history survives and the SCD2 models

@@ -16,7 +16,7 @@ usage: run-task.sh <environment> <task-family> [command...]
 
 examples:
   ./scripts/run-task.sh nonprod nonprod-airflow-init
-  ./scripts/run-task.sh nonprod nonprod-ingestion ingest-app-db
+  ./scripts/run-task.sh nonprod nonprod-ingestion dataplatform ingest-app-db
   ./scripts/run-task.sh nonprod nonprod-appdb-seeder backfill --days 120
   ./scripts/run-task.sh nonprod nonprod-dbt-runner dbt build --select state:modified+
 USAGE

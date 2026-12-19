@@ -111,7 +111,7 @@ resource "aws_route_table_association" "private" {
 }
 
 # S3 is reached over a gateway endpoint rather than the internet gateway: it
-# costs nothing, keeps dlt's staging traffic and dbt's artefacts off the public
+# costs nothing, keeps Airflow's logs and dbt's artefacts off the public
 # internet, and is the one endpoint that is free.
 resource "aws_vpc_endpoint" "s3" {
   vpc_id            = aws_vpc.this.id

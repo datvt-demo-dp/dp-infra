@@ -30,10 +30,10 @@ Terraform for the AWS and Snowflake sides of the data platform.
 │                                                                               │
 │  RDS Postgres (private subnets, rds.logical_replication=1)                    │
 │    appdb · airflow · metabase                                                  │
-│  S3: dlt-staging · dbt-artifacts · airflow      Secrets Manager                │
+│  S3: dbt-artifacts · airflow                    Secrets Manager                │
 │  SNS ──► Lambda ──► Discord                     CloudWatch Logs + alarms       │
 └───────────────────────────────────────┬───────────────────────────────────────┘
-                                        │ storage integration, no access key
+                                        │ key-pair auth, internal stage
 ┌───────────────────────── Snowflake, one database per environment ─────────────┐
 │  NONPROD / PROD                                                               │
 │    LANDING → RAW_HISTORY + SNAPSHOTS → STAGING → INTERMEDIATE → MARTS         │
@@ -61,12 +61,11 @@ modules/
   fargate-service/               service, target group, listener, Cloud Map
   airflow/                       api-server + core, the init task, task role
   metabase/                      service and its application database
-  s3-buckets/                    three buckets, TLS-only, lifecycle
+  s3-buckets/                    two buckets, TLS-only, lifecycle
   secrets/                       placeholders Terraform never sees the value of
   alerts/                        SNS, the Discord forwarder, the RDS alarms
   iam-github-oidc/               per-environment deploy role
   snowflake-environment/         database, schemas, warehouses, roles, users
-  snowflake-storage-integration/ S3 access with no key in existence
   scale-schedule/                idle the always-on services out of hours
   environment/                   composes all of the above into one environment
 envs/nonprod/  envs/prod/        thin callers; the difference is terraform.tfvars
@@ -174,12 +173,11 @@ schedule.
 ```bash
 make local-apply    # apply to the Floci of the pipelines repository's compose stack
 make local-destroy
-# or `make local` to start a Floci on its own
 ```
 
 **What this proves, and what it does not.** Floci emulates the AWS API locally,
 and `local/` applies the network, bucket, secret, cluster and task-definition
-modules against it — 69 resources, including a task definition that can be read
+modules against it, including a task definition that can be read
 back and checked. That catches a mistake in the networking or the IAM wiring in
 seconds instead of eight minutes into a real apply.
 
@@ -203,8 +201,8 @@ same image, run the same way, with a real Postgres behind it.
 | Validation | `make validate` | syntax, references, types — every root **and** every module on its own |
 | tflint | `make lint` | deprecated arguments, unused declarations, bad naming |
 | checkov | `make security` | misconfiguration, against `.checkov.yml`'s documented skips |
-| Floci | `make local` | that the modules actually create what they describe |
-| Plan | CI, on every pull request | what a change would do to each real environment |
+| Floci | `make local-apply` | that the modules actually create what they describe |
+| Plan | CI, on every pull request | what a change would do to nonprod |
 | Drift | CI, weekly | that the real infrastructure still matches the code |
 
 Validating each module standalone matters because a module not called by any
@@ -218,21 +216,20 @@ boundaries are drawn where they are meant to be.
 ## CI/CD
 
 ```
-feature/* ──PR──► nonprod ──(merge: apply nonprod)──► PR ──► main ──(merge: apply prod)
+feature/* ──PR──► nonprod ──(merge: apply nonprod)──► PR ──► main ──(apply prod: by hand)
 ```
 
 > **The prod approval gate is not active.** Required reviewers, branch
 > protection and rulesets are all paid features for private repositories, and
 > this organization is on the free plan — GitHub refuses them with HTTP 403 or
 > 422. The workflows are written as though the gate exists, because it should;
-> `RUNBOOK.md` step 4 sets out the three ways to make it real. Until then a
-> merge to `main` applies to production unreviewed.
+> `RUNBOOK.md` step 4 sets out how to make it real. Until then prod is
+> applied only by starting its workflow by hand.
 
-A pull request runs format, validate, tflint and checkov, then plans **both**
-environments and posts each plan as a comment it updates in place. A merge runs
+A pull request runs format, validate, tflint and checkov, then plans
+nonprod and posts the plan as a comment it updates in place. A merge runs
 plan and apply as two steps over one saved plan file, so the apply does exactly
-what the plan said. `prod` is a GitHub Environment with a required reviewer, so
-the apply waits for a human.
+what the plan said.
 
 The Snowflake private key is written to a file from a secret and deleted
 afterwards, never passed as a variable: a variable's value appears in the plan

@@ -45,7 +45,6 @@ deploy_branches            = ["main"]
 allow_pull_request_deploys = false
 
 github_oidc_provider_arn = ""
-state_bucket_arn         = ""
 
 # Never in prod: a scheduler that is off cannot catch up a missed run.
 enable_scale_schedule = false

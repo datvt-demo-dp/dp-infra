@@ -14,8 +14,8 @@ jobs:
   apply:
     name: Apply ${{ inputs.environment }}
     runs-on: ubuntu-latest
-    # The GitHub Environment is where the approval lives: `prod` is configured
-    # with a required reviewer, so a merge to main opens an apply that waits.
+    # The GitHub Environment is where the approval lives: `prod` names one so
+    # that a required reviewer can hold it once the GitHub plan allows that.
     environment: ${{ inputs.environment }}
     permissions:
       contents: read
@@ -25,7 +25,6 @@ jobs:
         working-directory: envs/${{ inputs.environment }}
     env:
       TF_VAR_github_oidc_provider_arn: ${{ secrets.AWS_OIDC_PROVIDER_ARN }}
-      TF_VAR_state_bucket_arn: arn:aws:s3:::${{ vars.TF_STATE_BUCKET }}
       TF_VAR_snowflake_organization_name: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}
       TF_VAR_snowflake_account_name: ${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
       TF_VAR_snowflake_dlt_public_key: ${{ secrets.SNOWFLAKE_DLT_PUBLIC_KEY }}

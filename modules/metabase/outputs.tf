@@ -12,8 +12,3 @@ output "task_role_arn" {
   description = "Metabase's task role."
   value       = aws_iam_role.task.arn
 }
-
-output "task_family" {
-  description = "Task definition family."
-  value       = module.task.family
-}

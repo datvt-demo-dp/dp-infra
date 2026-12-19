@@ -92,15 +92,3 @@ variable "landing_retention_days" {
     error_message = "Time travel is 0-90 days; Standard edition accepts at most 1."
   }
 }
-
-variable "storage_integration_name" {
-  description = "Storage integration the loader is granted usage on, and the stage reads through. Null if staging is not used."
-  type        = string
-  default     = null
-}
-
-variable "storage_integration_location" {
-  description = "The `s3://bucket/prefix/` the stage points at. Must be inside the integration's allowed locations."
-  type        = string
-  default     = null
-}

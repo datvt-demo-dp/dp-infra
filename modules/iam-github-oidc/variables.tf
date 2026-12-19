@@ -18,12 +18,6 @@ variable "github_repositories" {
   }
 }
 
-variable "terraform_repository" {
-  description = "Repository allowed to assume the Terraform role."
-  type        = string
-  default     = "data-platform-infra"
-}
-
 variable "allowed_branches" {
   description = <<-EOT
     Branches allowed to assume these roles.
@@ -71,18 +65,6 @@ variable "artifact_bucket_arns" {
   description = "Buckets the deploy role may read and write, for dbt artefacts and DAG bundles."
   type        = list(string)
   default     = []
-}
-
-variable "state_bucket_arn" {
-  description = "Terraform state bucket, explicitly denied to the Terraform role's destructive actions."
-  type        = string
-  default     = null
-}
-
-variable "create_terraform_role" {
-  description = "Create the plan/apply role as well as the deploy role."
-  type        = bool
-  default     = true
 }
 
 variable "tags" {

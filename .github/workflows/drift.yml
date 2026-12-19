@@ -24,7 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: [nonprod, prod]
+        # Add prod back once envs/prod/terraform.tfvars is filled in.
+        environment: [nonprod]
     defaults:
       run:
         working-directory: envs/${{ matrix.environment }}
@@ -58,7 +59,6 @@ jobs:
         continue-on-error: true
         env:
           TF_VAR_github_oidc_provider_arn: ${{ secrets.AWS_OIDC_PROVIDER_ARN }}
-          TF_VAR_state_bucket_arn: arn:aws:s3:::${{ vars.TF_STATE_BUCKET }}
           TF_VAR_snowflake_organization_name: ${{ secrets.SNOWFLAKE_ORGANIZATION_NAME }}
           TF_VAR_snowflake_account_name: ${{ secrets.SNOWFLAKE_ACCOUNT_NAME }}
           TF_VAR_snowflake_dlt_public_key: ${{ secrets.SNOWFLAKE_DLT_PUBLIC_KEY }}

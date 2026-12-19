@@ -142,29 +142,18 @@ module "alerts" {
 
 # --- Snowflake ---------------------------------------------------------------
 
-module "snowflake_storage_integration" {
-  source = "../snowflake-storage-integration"
-
-  environment = var.environment
-  bucket_name = module.buckets.dlt_staging_bucket
-  path_prefix = "dlt-staging"
-  tags        = local.tags
-}
-
 module "snowflake" {
   source = "../snowflake-environment"
 
-  environment                  = var.environment
-  dlt_public_key               = var.snowflake_dlt_public_key
-  dbt_public_key               = var.snowflake_dbt_public_key
-  metabase_public_key          = var.snowflake_metabase_public_key
-  loading_warehouse_size       = var.snowflake_warehouse_size
-  transforming_warehouse_size  = var.snowflake_warehouse_size
-  reporting_warehouse_size     = var.snowflake_warehouse_size
-  monthly_credit_quota         = var.snowflake_monthly_credit_quota
-  notify_users                 = var.snowflake_notify_users
-  storage_integration_name     = module.snowflake_storage_integration.integration_name
-  storage_integration_location = module.snowflake_storage_integration.allowed_location
+  environment                 = var.environment
+  dlt_public_key              = var.snowflake_dlt_public_key
+  dbt_public_key              = var.snowflake_dbt_public_key
+  metabase_public_key         = var.snowflake_metabase_public_key
+  loading_warehouse_size      = var.snowflake_warehouse_size
+  transforming_warehouse_size = var.snowflake_warehouse_size
+  reporting_warehouse_size    = var.snowflake_warehouse_size
+  monthly_credit_quota        = var.snowflake_monthly_credit_quota
+  notify_users                = var.snowflake_notify_users
 }
 
 # --- pipeline task roles ------------------------------------------------------
@@ -193,25 +182,6 @@ resource "aws_iam_role" "ingestion" {
 }
 
 data "aws_iam_policy_document" "ingestion" {
-  # dlt writes Parquet here and Snowflake COPYs it out again. Delete as well as
-  # write, because dlt removes the staged files once they are loaded.
-  statement {
-    sid = "StageParquet"
-    actions = [
-      "s3:PutObject",
-      "s3:GetObject",
-      "s3:DeleteObject",
-      "s3:AbortMultipartUpload",
-    ]
-    resources = ["${module.buckets.bucket_arns["dlt-staging"]}/*"]
-  }
-
-  statement {
-    sid       = "ListTheStagingBucket"
-    actions   = ["s3:ListBucket", "s3:GetBucketLocation"]
-    resources = [module.buckets.bucket_arns["dlt-staging"]]
-  }
-
   statement {
     sid       = "WriteLogs"
     actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
@@ -282,7 +252,6 @@ resource "aws_iam_role_policy_attachment" "dbt_exec" {
 locals {
   snowflake_environment = {
     DP_ENVIRONMENT         = var.environment
-    DP_DESTINATION         = "snowflake"
     DP_SNOWFLAKE_ACCOUNT   = var.snowflake_account
     DP_SNOWFLAKE_USER      = module.snowflake.service_users.dlt
     DP_SNOWFLAKE_ROLE      = module.snowflake.roles.loader
@@ -290,20 +259,9 @@ locals {
     DP_SNOWFLAKE_DATABASE  = module.snowflake.database
     DP_LANDING_SCHEMA      = "landing"
 
-    # DP_STAGING_BUCKET and DP_SNOWFLAKE_STAGE_NAME are deliberately absent, so
-    # dlt loads through Snowflake's *internal* stage (PUT) rather than COPYing
-    # Parquet from S3. Without them `build_staging()` returns None and no AWS
-    # credential enters the load path, which is the property that matters.
-    #
-    # The S3 path is blocked, not wrong: Snowflake cannot assume
-    # `<env>-snowflake-storage`, because this AWS account is a
-    # "project" under AWS's new sign-up experience and the AWS-managed
-    # `ManagedAccountResourceControlPolicy` denies `sts:*` to every principal
-    # outside the organization. That RCP cannot be modified and survives
-    # activating advanced features. The role, bucket, integration and stage are
-    # all correct and are left in place; restore these two variables once the
-    # staging bucket lives in an account outside that organization. See
-    # AGENTS.md.
+    # dlt loads through Snowflake's *internal* stage. S3 staging is not possible
+    # in this account: AWS's organization policy stops Snowflake from assuming
+    # any role here. See AGENTS.md.
     #
     # Note that editing this block does not by itself change anything running:
     # the task definition sets `ignore_changes = [container_definitions]`, so a
@@ -334,9 +292,9 @@ module "ingestion_task" {
     {
       name  = "ingestion"
       image = local.images.ingestion
-      # Airflow overrides this per task: `ingest-app-db`, `ingest-ads` and
-      # `notify` are all the same image, the same role and the same entry point.
-      command = ["check-config"]
+      # Airflow overrides this per task: `ingest-app-db` and `ingest-ads`
+      # are the same image, the same role and the same entry point.
+      command = ["dataplatform", "check-config"]
 
       environment = merge(local.snowflake_environment, {
         DP_APPDB_SCHEMA            = "app"
@@ -618,9 +576,7 @@ module "github_oidc" {
     module.buckets.bucket_arns["airflow"],
   ]
 
-  state_bucket_arn      = var.state_bucket_arn
-  create_terraform_role = false
-  tags                  = local.tags
+  tags = local.tags
 }
 
 # --- out-of-hours shutdown --------------------------------------------------

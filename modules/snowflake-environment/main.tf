@@ -2,8 +2,8 @@
 # roles and three service users.
 #
 # Separation is by database and role inside one account, not by account. Two
-# accounts would be a stronger boundary and would need two trials, two sets of
-# credentials and two storage integrations; one account with `NONPROD` and
+# accounts would be a stronger boundary and would need two trials and two sets
+# of credentials; one account with `NONPROD` and
 # `PROD` databases, distinct warehouses and roles that cannot see each other's
 # data is the boundary that actually gets exercised here.
 #
@@ -511,56 +511,4 @@ resource "snowflake_grant_account_role" "dbt" {
 resource "snowflake_grant_account_role" "metabase" {
   role_name = snowflake_account_role.reporter.name
   user_name = snowflake_service_user.metabase.name
-}
-
-# --- external stage for dlt's staged loads ----------------------------------
-#
-# dlt writes Parquet to S3 and Snowflake COPYs from it. Loading through a stage
-# rather than row-wise inserts is both far faster and far cheaper, and the
-# storage integration is what lets Snowflake read the bucket without an access
-# key existing anywhere.
-
-# The named stage is what connects the two halves. Without it, dlt's Snowflake
-# destination builds a COPY with inline credentials -- which means an access key
-# has to exist and be handed to the task. With it, the COPY names this stage,
-# the stage names the storage integration, and the integration is trusted by the
-# bucket's IAM role. No key exists anywhere in that chain.
-resource "snowflake_stage_external_s3" "dlt" {
-  count = var.storage_integration_name == null ? 0 : 1
-
-  name     = "DLT_STAGE"
-  database = snowflake_database.this.name
-  schema   = "LANDING"
-  url      = var.storage_integration_location
-  comment  = "Where dlt stages Parquet for COPY"
-
-  storage_integration = var.storage_integration_name
-
-  depends_on = [snowflake_schema.this]
-}
-
-resource "snowflake_grant_privileges_to_account_role" "loader_stage" {
-  count = var.storage_integration_name == null ? 0 : 1
-
-  account_role_name = snowflake_account_role.loader.name
-  privileges        = ["USAGE", "READ", "WRITE"]
-
-  on_schema_object {
-    object_type = "STAGE"
-    object_name = "\"${snowflake_database.this.name}\".\"LANDING\".\"DLT_STAGE\""
-  }
-
-  depends_on = [snowflake_stage_external_s3.dlt]
-}
-
-resource "snowflake_grant_privileges_to_account_role" "loader_integration" {
-  count = var.storage_integration_name == null ? 0 : 1
-
-  account_role_name = snowflake_account_role.loader.name
-  privileges        = ["USAGE"]
-
-  on_account_object {
-    object_type = "INTEGRATION"
-    object_name = var.storage_integration_name
-  }
 }

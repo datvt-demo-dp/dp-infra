@@ -1,7 +1,3 @@
-output "cluster_id" {
-  description = "The cluster's id."
-  value       = aws_ecs_cluster.this.id
-}
 
 output "cluster_name" {
   description = "The cluster's name."

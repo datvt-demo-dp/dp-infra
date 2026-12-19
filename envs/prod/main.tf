@@ -108,7 +108,6 @@ module "environment" {
   airflow_admin_email        = var.airflow_admin_email
   deploy_branches            = var.deploy_branches
   allow_pull_request_deploys = var.allow_pull_request_deploys
-  state_bucket_arn           = var.state_bucket_arn
 
   enable_scale_schedule = var.enable_scale_schedule
   scale_up_cron         = var.scale_up_cron

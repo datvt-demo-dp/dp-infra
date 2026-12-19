@@ -13,11 +13,6 @@ output "snowflake_dbt_key_arn" {
   value       = aws_secretsmanager_secret.this["snowflake-dbt-private-key"].arn
 }
 
-output "snowflake_metabase_key_arn" {
-  description = "Private key for the Metabase service user."
-  value       = aws_secretsmanager_secret.this["snowflake-metabase-private-key"].arn
-}
-
 output "discord_webhook_arn" {
   description = "Discord webhook the pipelines post failures to."
   value       = aws_secretsmanager_secret.this["discord-webhook-url"].arn

@@ -8,19 +8,9 @@ output "dns_name" {
   value       = aws_lb.this.dns_name
 }
 
-output "zone_id" {
-  description = "Hosted zone id, if an alias record is ever added."
-  value       = aws_lb.this.zone_id
-}
-
 output "https_listener_arn" {
   description = "HTTPS listener every UI attaches a host-header rule to."
   value       = aws_lb_listener.https.arn
-}
-
-output "certificate_arn" {
-  description = "ARN of the UI certificate."
-  value       = aws_acm_certificate.ui.arn
 }
 
 output "certificate_validation_records" {

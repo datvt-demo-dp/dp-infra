@@ -1,8 +1,5 @@
 # The environment's buckets.
 #
-#   dlt-staging     Parquet dlt writes for Snowflake to COPY from. Loading via
-#                   a stage is far cheaper than row-wise inserts, and the files
-#                   are disposable once loaded.
 #   dbt-artifacts   the deployed manifest, so a pull request's slim build can
 #                   defer to what is actually deployed, plus the docs site.
 #   airflow         the DAG bundle and Airflow's remote task logs, which must
@@ -20,12 +17,6 @@ terraform {
 
 locals {
   buckets = {
-    dlt-staging = {
-      # Staged Parquet is rubbish the moment Snowflake has copied it.
-      expiration_days   = 14
-      versioning        = false
-      abort_uploads_day = 3
-    }
     dbt-artifacts = {
       expiration_days   = 0
       versioning        = true

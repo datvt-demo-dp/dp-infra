@@ -40,7 +40,6 @@ deploy_branches            = ["nonprod"]
 allow_pull_request_deploys = true
 
 github_oidc_provider_arn = "arn:aws:iam::117889972268:oidc-provider/token.actions.githubusercontent.com"
-state_bucket_arn         = "arn:aws:s3:::data-platform-tfstate-117889972268"
 
 # Cuts this environment's cost by roughly 60%.
 enable_scale_schedule = true

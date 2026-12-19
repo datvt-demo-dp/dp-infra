@@ -13,21 +13,6 @@ output "init_task_family" {
   value       = module.init_task.family
 }
 
-output "api_service_name" {
-  description = "ECS service running the API server."
-  value       = module.api_server_service.service_name
-}
-
-output "core_service_name" {
-  description = "ECS service running the scheduler, DAG processor and triggerer."
-  value       = module.core_service.service_name
-}
-
-output "sql_alchemy_conn_secret_arn" {
-  description = "Secret holding the metadata database connection."
-  value       = aws_secretsmanager_secret.sql_alchemy_conn.arn
-}
-
 output "service_names" {
   description = "Both services, for the out-of-hours scale schedule."
   value       = [module.api_server_service.service_name, module.core_service.service_name]

@@ -120,9 +120,7 @@ skip-check:
   - CKV_AWS_338  # CloudWatch log retention of at least a year
 
   # Versioning is on for dbt-artifacts, which holds the manifests slim CI defers
-  # against. dlt-staging and the log bucket are deliberately not versioned: both
-  # expire by lifecycle rule, and versioning a bucket whose objects are deleted
-  # on a 14-day timer just means paying for them twice.
+  # against, and for the airflow bucket.
   - CKV_AWS_21   # S3 versioning
 
   # Container Insights is per-metric billing on a cluster whose services are

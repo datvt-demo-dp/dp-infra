@@ -3,11 +3,6 @@ output "state_bucket" {
   value       = aws_s3_bucket.state.id
 }
 
-output "state_bucket_arn" {
-  description = "Pass this to each environment as `state_bucket_arn`."
-  value       = aws_s3_bucket.state.arn
-}
-
 output "oidc_provider_arn" {
   description = "Pass this to each environment as `github_oidc_provider_arn`."
   value       = local.oidc_provider_arn
@@ -23,7 +18,7 @@ output "next_steps" {
   value = join("\n", [
     "1. Put ${aws_s3_bucket.state.id} in envs/*/backend.tf as `bucket`.",
     "2. Set AWS_TERRAFORM_ROLE_ARN=${aws_iam_role.terraform.arn} in the infra repository.",
-    "3. Pass github_oidc_provider_arn=${local.oidc_provider_arn} and state_bucket_arn to each environment.",
+    "3. Pass github_oidc_provider_arn=${local.oidc_provider_arn} to each environment.",
     "4. cd ../envs/nonprod && terraform init && terraform apply",
   ])
 }
