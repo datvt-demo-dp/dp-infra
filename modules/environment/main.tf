@@ -298,7 +298,7 @@ module "ingestion_task" {
 
       environment = merge(local.snowflake_environment, {
         DP_APPDB_SCHEMA            = "app"
-        DP_APPDB_TABLES            = "users,subscriptions,sessions,events"
+        DP_APPDB_TABLES            = join(",", var.appdb_tables)
         DP_REPLICATION_SLOT        = "dlt_${var.environment}_slot"
         DP_REPLICATION_PUBLICATION = "dlt_${var.environment}_pub"
         DP_ADS_API_BASE_URL        = "http://${local.ads_api_host}:8000"
@@ -359,6 +359,7 @@ module "dbt_task" {
         DBT_SNOWFLAKE_DATABASE  = module.snowflake.database
         DBT_SNOWFLAKE_SCHEMA    = "marts"
         DBT_THREADS             = tostring(var.dbt_threads)
+        DBT_AS_OF_DATE          = var.dbt_as_of_date
         DBT_ARTIFACTS_BUCKET    = module.buckets.dbt_artifacts_bucket
         AWS_DEFAULT_REGION      = data.aws_region.current.region
       }

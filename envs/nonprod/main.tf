@@ -109,6 +109,13 @@ module "environment" {
   deploy_branches            = var.deploy_branches
   allow_pull_request_deploys = var.allow_pull_request_deploys
 
+  # The fixed demo dataset, which ends on 30 November 2026.
+  appdb_tables = [
+    "users", "sessions", "events",
+    "workspaces", "workspace_members", "member_activity", "subscription_changes", "invoices",
+  ]
+  dbt_as_of_date = "2026-12-01"
+
   enable_scale_schedule = var.enable_scale_schedule
   scale_up_cron         = var.scale_up_cron
   scale_down_cron       = var.scale_down_cron

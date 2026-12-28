@@ -380,3 +380,15 @@ variable "github_ids" {
   })
   default = {}
 }
+
+variable "appdb_tables" {
+  description = "Application-database tables to replicate."
+  type        = list(string)
+  default     = ["users", "subscriptions", "sessions", "events"]
+}
+
+variable "dbt_as_of_date" {
+  description = "The date the dbt models call today. Empty means the real date; set it for a fixed dataset."
+  type        = string
+  default     = ""
+}
