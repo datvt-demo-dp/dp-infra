@@ -66,11 +66,13 @@ locals {
       }
 
       healthCheck = container.health_check_command == null ? null : {
-        command     = ["CMD-SHELL", container.health_check_command]
-        interval    = 30
-        timeout     = 5
+        command  = ["CMD-SHELL", container.health_check_command]
+        interval = 30
+        # Airflow's check starts a whole CLI, which takes over 5 seconds on a busy
+        # task and got healthy schedulers restarted.
+        timeout     = 20
         retries     = 3
-        startPeriod = 60
+        startPeriod = 120
       }
 
       dependsOn = [
