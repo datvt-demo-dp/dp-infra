@@ -40,8 +40,9 @@ container=$(aws ecs describe-task-definition --task-definition "$FAMILY" \
 
 overrides='{}'
 if [[ $# -gt 0 ]]; then
-  overrides=$(jq -n --arg name "$container" --args '
-    {containerOverrides: [{name: $name, command: $ARGS.positional}]}' "$@")
+  # The `--` keeps jq from reading the command's own options, like --select.
+  overrides=$(jq -n --arg name "$container" '
+    {containerOverrides: [{name: $name, command: $ARGS.positional}]}' --args -- "$@")
 fi
 
 echo "Starting ${FAMILY} in ${CLUSTER}..."
