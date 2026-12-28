@@ -228,9 +228,9 @@ variable "airflow_core_cpu" {
 }
 
 variable "airflow_core_memory" {
-  description = "Memory in MiB for the core task."
+  description = "Memory in MiB for the core task. Its three containers ran out of memory at 2048."
   type        = string
-  default     = "2048"
+  default     = "4096"
 }
 
 variable "airflow_parallelism" {

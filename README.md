@@ -266,13 +266,13 @@ per GB-month.
 | --- | --- | --- |
 | RDS (`db.t4g.micro` 20 GiB / `db.t4g.small` 50 GiB) | $21 | $44 |
 | ALB, assuming 1 LCU | $24 | $24 |
-| Airflow (api 0.5 vCPU + core 1 vCPU) | $52 | $52 |
+| Airflow (api 0.5 vCPU + core 1 vCPU / 4 GiB) | $58 | $58 |
 | Metabase (1 vCPU / 2 GiB) | $35 | $35 |
 | S3, CloudWatch, Secrets Manager, Lambda (estimated) | $4 | $6 |
-| **Always on** | **$136** | **$161** |
-| With the out-of-hours schedule | **$80** | — |
+| **Always on** | **$142** | **$167** |
+| With the out-of-hours schedule | **$82** | — |
 
-Roughly **$241/month** for both with nonprod idled out of hours, against $297
+Roughly **$249/month** for both with nonprod idled out of hours, against $309
 without, excluding Snowflake credits. The schedule takes the three Fargate
 services to zero outside 08:00–20:00 on weekdays — 260 hours a month instead of
 730 — which is where all of that difference comes from; RDS and the ALB are

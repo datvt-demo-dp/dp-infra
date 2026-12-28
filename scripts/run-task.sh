@@ -29,20 +29,11 @@ shift 2
 CLUSTER="${ENVIRONMENT}-data-platform"
 
 # The task's own network configuration is not in the task definition, so it has
-# to be supplied per run. Taken from the environment's tags rather than
-# hardcoded, so this keeps working when the VPC is rebuilt.
-vpc_id=$(aws ec2 describe-vpcs \
-  --filters "Name=tag:Name,Values=${ENVIRONMENT}-vpc" \
-  --query 'Vpcs[0].VpcId' --output text)
-[[ "$vpc_id" != "None" ]] || { echo "No VPC tagged ${ENVIRONMENT}-vpc." >&2; exit 1; }
-
-subnets=$(aws ec2 describe-subnets \
-  --filters "Name=vpc-id,Values=${vpc_id}" "Name=tag:Tier,Values=public" \
-  --query 'Subnets[].SubnetId' --output text | tr '\t' ',')
-
-security_group=$(aws ec2 describe-security-groups \
-  --filters "Name=vpc-id,Values=${vpc_id}" "Name=tag:Name,Values=${ENVIRONMENT}-service" \
-  --query 'SecurityGroups[0].GroupId' --output text)
+# to be supplied per run. Airflow's own service already has the right one.
+network=$(aws ecs describe-services --cluster "$CLUSTER" \
+  --services "${ENVIRONMENT}-airflow-core" \
+  --query 'services[0].networkConfiguration' --output json)
+[[ "$network" != "null" ]] || { echo "No ${ENVIRONMENT}-airflow-core service." >&2; exit 1; }
 
 container=$(aws ecs describe-task-definition --task-definition "$FAMILY" \
   --query 'taskDefinition.containerDefinitions[0].name' --output text)
@@ -58,7 +49,7 @@ task_arn=$(aws ecs run-task \
   --cluster "$CLUSTER" \
   --task-definition "$FAMILY" \
   --launch-type FARGATE \
-  --network-configuration "awsvpcConfiguration={subnets=[${subnets}],securityGroups=[${security_group}],assignPublicIp=ENABLED}" \
+  --network-configuration "$network" \
   --overrides "$overrides" \
   --query 'tasks[0].taskArn' --output text)
 
