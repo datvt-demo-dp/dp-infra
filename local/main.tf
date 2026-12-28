@@ -212,6 +212,8 @@ module "dbt_task" {
         DBT_SNOWFLAKE_ROLE      = "NONPROD_DEVELOPER"
         DBT_SNOWFLAKE_WAREHOUSE = "NONPROD_TRANSFORMING_WH"
         DBT_SNOWFLAKE_DATABASE  = "NONPROD"
+        # The demo dataset ends on 30 November 2026. Same date as `make dev`.
+        DBT_AS_OF_DATE = "2026-12-01"
       }
 
       secrets = {

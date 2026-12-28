@@ -20,13 +20,10 @@ Terraform for the AWS and Snowflake sides of the data platform.
 │  ALB :3000 ──► metabase         (Fargate)                                     │
 │                airflow-core     (Fargate: scheduler + dag-processor           │
 │                                  + triggerer in one task)                     │
-│                ads-api          (Fargate, private DNS, no load balancer)      │
 │                  │                                                            │
 │                  │ EcsRunTaskOperator, deferrable                             │
 │                  ├──► <env>-ingestion    dlt: CDC and the advertising API     │
 │                  └──► <env>-dbt-runner   dbt build                            │
-│                                                                               │
-│                <env>-appdb-seeder  run by hand; nothing schedules it          │
 │                                                                               │
 │  RDS Postgres (private subnets, rds.logical_replication=1)                    │
 │    appdb · airflow · metabase                                                  │
@@ -157,7 +154,7 @@ make init ENV=nonprod
 make plan ENV=nonprod
 make apply ENV=nonprod
 make airflow-init ENV=nonprod       # creates the databases, migrates Airflow
-make backfill ENV=nonprod           # the simulated source gets some history
+# load the application's tables with scripts/db.sh, then:
 make ingest ENV=nonprod             # first CDC run: creates the slot, lands the snapshot
 ```
 
@@ -271,13 +268,12 @@ per GB-month.
 | ALB, assuming 1 LCU | $24 | $24 |
 | Airflow (api 0.5 vCPU + core 1 vCPU) | $52 | $52 |
 | Metabase (1 vCPU / 2 GiB) | $35 | $35 |
-| ads-api (0.25 vCPU / 0.5 GiB) | $9 | $9 |
 | S3, CloudWatch, Secrets Manager, Lambda (estimated) | $4 | $6 |
-| **Always on** | **$145** | **$170** |
-| With the out-of-hours schedule | **$83** | — |
+| **Always on** | **$136** | **$161** |
+| With the out-of-hours schedule | **$80** | — |
 
-Roughly **$253/month** for both with nonprod idled out of hours, against $315
-without, excluding Snowflake credits. The schedule takes the four Fargate
+Roughly **$241/month** for both with nonprod idled out of hours, against $297
+without, excluding Snowflake credits. The schedule takes the three Fargate
 services to zero outside 08:00–20:00 on weekdays — 260 hours a month instead of
 730 — which is where all of that difference comes from; RDS and the ALB are
 billed by the hour whether anything is talking to them.
@@ -285,9 +281,7 @@ billed by the hour whether anything is talking to them.
 **This is not a free-tier deployment.** The twelve-month free tier covers 750
 hours of a `db.t3`/`db.t4g.micro` RDS instance, which pays for nonprod's database
 and nothing else — Fargate and the ALB bill from the first hour. Run one
-environment rather than two, leave `enable_scale_schedule` on, and set
-`enable_simulators = false` once the landing zone holds the history you want to
-demo.
+environment rather than two, and leave `enable_scale_schedule` on.
 
 The Snowflake side is capped separately by a resource monitor per environment —
 30 credits in nonprod, 70 in prod — which warns at 60% and 80%, refuses new

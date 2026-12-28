@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Runs one of the environment's tasks by hand and tails its log.
 #
-# For the steps that happen once -- migrating Airflow's database, backfilling the
-# simulated source -- and for reproducing a failed pipeline run without waiting
+# For the steps that happen once -- migrating Airflow's database -- and for reproducing a failed pipeline run without waiting
 # for the schedule.
 #
 # There is no replication bootstrap in that list any more: the first
@@ -17,7 +16,6 @@ usage: run-task.sh <environment> <task-family> [command...]
 examples:
   ./scripts/run-task.sh nonprod nonprod-airflow-init
   ./scripts/run-task.sh nonprod nonprod-ingestion dataplatform ingest-app-db
-  ./scripts/run-task.sh nonprod nonprod-appdb-seeder backfill --days 120
   ./scripts/run-task.sh nonprod nonprod-dbt-runner dbt build --select state:modified+
 USAGE
   exit 2

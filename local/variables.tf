@@ -26,7 +26,7 @@ variable "appdb_tables" {
   description = "Source tables to replicate: the app's, then the workspace product's."
   type        = list(string)
   default = [
-    "users", "subscriptions", "sessions", "events",
+    "users", "sessions", "events",
     "workspaces", "workspace_members", "member_activity", "subscription_changes", "invoices",
   ]
 }

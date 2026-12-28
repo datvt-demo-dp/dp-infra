@@ -284,8 +284,8 @@ resource "aws_iam_role_policy" "task" {
   policy      = data.aws_iam_policy_document.task.json
 }
 
-# Lets `aws ecs execute-command` open a shell in a running task. Enabled only
-# where `enable_execute_command` is on, which is nonprod.
+# Lets SSM reach a running task: a shell with `aws ecs execute-command`, and the
+# database tunnel in scripts/db.sh. Only where `enable_execute_command` is on.
 resource "aws_iam_role_policy_attachment" "exec" {
   count = var.enable_execute_command ? 1 : 0
 

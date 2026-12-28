@@ -116,6 +116,9 @@ module "environment" {
   ]
   dbt_as_of_date = "2026-12-01"
 
+  # That dataset is loaded once and changed by hand through scripts/db.sh.
+  enable_simulators = false
+
   enable_scale_schedule = var.enable_scale_schedule
   scale_up_cron         = var.scale_up_cron
   scale_down_cron       = var.scale_down_cron

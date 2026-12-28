@@ -102,13 +102,17 @@ keys: ## Generate the Snowflake key pairs and print what to paste where
 airflow-init: ## Create the databases and migrate Airflow's schema in $(ENV)
 	./scripts/run-task.sh $(ENV) $(ENV)-airflow-init
 
-.PHONY: seed
-seed: ## Generate source activity in $(ENV) by hand (nothing schedules it)
-	./scripts/run-task.sh $(ENV) $(ENV)-appdb-seeder run --rounds 1 --signups 40
+.PHONY: db
+db: ## Open psql on $(ENV)'s private database, through SSM
+	@./scripts/db.sh $(ENV)
 
-.PHONY: backfill
-backfill: ## Create the application schema and 120 days of history in $(ENV)
-	./scripts/run-task.sh $(ENV) $(ENV)-appdb-seeder backfill --days 120 --signups-per-day 40
+.PHONY: wake
+wake: ## Start $(ENV)'s services outside their schedule
+	@./scripts/power.sh $(ENV) wake
+
+.PHONY: sleep
+sleep: ## Stop $(ENV)'s services until the schedule starts them again
+	@./scripts/power.sh $(ENV) sleep
 
 .PHONY: ingest
 ingest: ## Run the CDC pipeline in $(ENV) now, instead of waiting for the schedule

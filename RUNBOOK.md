@@ -202,32 +202,27 @@ make airflow-init ENV=nonprod
 Creates the `airflow` and `metabase` databases — RDS creates only `appdb` — and
 migrates Airflow's schema.
 
-Then give the simulated application database something to be:
+Then load the application's tables. The database is private, so this goes through
+SSM (`session-manager-plugin` has to be installed):
 
 ```bash
-make backfill ENV=nonprod     # schema plus 120 days of history
+gunzip -c appdb.sql.gz | ./scripts/db.sh nonprod -q -v ON_ERROR_STOP=1
+make db ENV=nonprod           # or a psql prompt, to change rows by hand
 ```
 
-**Nothing schedules the seeder.** There is no DAG and no EventBridge rule: an
-idle demo should cost nothing, and a scheduled data generator is a thing to
-explain rather than a thing to show. Run `make seed ENV=nonprod` whenever you
-want fresh activity, or use the **Seed an environment** workflow in
-[`data-platform-simulators`](https://github.com/vuthanhdatt/data-platform-simulators/actions).
-
-**There is no replication bootstrap step either.** The first `ingest_app_db` run
+**There is no replication bootstrap step.** The first `ingest_app_db` run
 creates the publication and the slot and loads the initial snapshot. Postgres
 exports a consistent snapshot only at the moment it creates the slot, so the run
 that creates the slot is the only run that can load what existed beforehand; a
 separate bootstrap that threw the snapshot away would leave the landing zone
 permanently missing the past and every later run green with nothing to do.
 
-From the Airflow UI, unpause the DAGs and trigger `ingest_app_db` and
-`ingest_ads_api`; `transform_dbt` follows automatically from the two ingestion
-assets. Or from the command line:
+From the Airflow UI, unpause `ingest_app_db` and `transform_dbt` and trigger the
+first; the second follows automatically. Leave `ingest_ads_api` paused: no
+environment runs an advertising API. Or from the command line:
 
 ```bash
 make ingest ENV=nonprod       # first CDC run: creates the slot, lands the snapshot
-./scripts/run-task.sh nonprod nonprod-ingestion dataplatform ingest-ads
 ./scripts/run-task.sh nonprod nonprod-dbt-runner dbt build
 ```
 
@@ -266,8 +261,30 @@ file.
 
 ### 11. prod
 
-The same sequence with `ENV=prod`, after nonprod has run a full cycle. Prod
-differs in exactly the ways `envs/prod/terraform.tfvars` says and no others.
+Prod differs in exactly the ways `envs/prod/terraform.tfvars` says and no others.
+It is built for a demo and destroyed afterwards. Allow half a day, and do it at
+least a day ahead. `main` must already hold what nonprod runs.
+
+1. Start the **Apply prod** workflow in this repository.
+2. `make init ENV=prod`, then fill the secrets as in step 7 with `prod`, the GHCR
+   credentials included.
+3. Add the two CNAMEs from `terraform output ui_dns_records` at the registrar. The
+   certificate's validation record is shared with nonprod and already there.
+4. Fill the `prod` GitHub environments:
+   - pipelines and dbt: secret `AWS_DEPLOY_ROLE_ARN` (from `terraform output`)
+   - dbt: secrets `DBT_SNOWFLAKE_ACCOUNT`, `DBT_SNOWFLAKE_USER`
+     (`SVC_DBT_PROD`), `DBT_SNOWFLAKE_ROLE` (`PROD_TRANSFORMER`),
+     `DBT_SNOWFLAKE_WAREHOUSE` (`PROD_TRANSFORMING_WH`), `DBT_SNOWFLAKE_DATABASE`
+     (`PROD`) and `DBT_SNOWFLAKE_PRIVATE_KEY`; variables `DBT_ARTIFACTS_BUCKET`
+     and `DBT_AS_OF_DATE` (`2026-12-01`)
+5. `make airflow-init ENV=prod`, then start **Deploy prod** in the pipelines
+   repository. The services cannot become healthy before both are done.
+6. Load the data, then start **Deploy prod** in the dbt repository.
+7. In Airflow, unpause `ingest_app_db` and `transform_dbt`.
+
+To destroy it afterwards, set `allow_destructive_operations = true` in
+`envs/prod/terraform.tfvars`, apply, and run `terraform destroy` in `envs/prod`.
+`make destroy` refuses prod on purpose.
 
 ---
 
