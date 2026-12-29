@@ -62,7 +62,6 @@ modules/
   alerts/                        SNS, the Discord forwarder, the RDS alarms
   iam-github-oidc/               per-environment deploy role
   snowflake-environment/         database, schemas, warehouses, roles, users
-  scale-schedule/                idle the always-on services out of hours
   environment/                   composes all of the above into one environment
 envs/nonprod/  envs/prod/        thin callers; the difference is terraform.tfvars
 local/                           a subset, against Floci, on a laptop
@@ -269,18 +268,16 @@ per GB-month.
 | Metabase (1 vCPU / 2 GiB) | $35 | $35 |
 | S3, CloudWatch, Secrets Manager, Lambda (estimated) | $4 | $6 |
 | **Always on** | **$142** | **$167** |
-| With the out-of-hours schedule | **$82** | — |
 
-Roughly **$249/month** for both with nonprod idled out of hours, against $309
-without, excluding Snowflake credits. The schedule takes the three Fargate
-services to zero outside 08:00–20:00 on weekdays — 260 hours a month instead of
-730 — which is where all of that difference comes from; RDS and the ALB are
-billed by the hour whether anything is talking to them.
+Roughly **$309/month** for both, excluding Snowflake credits. Everything runs
+around the clock. `make sleep ENV=nonprod` takes the three Fargate services to
+zero until `make wake`, but RDS and the ALB are still billed, and sleeping for
+more than about five hours invalidates the replication slot (see the RUNBOOK).
 
 **This is not a free-tier deployment.** The twelve-month free tier covers 750
 hours of a `db.t3`/`db.t4g.micro` RDS instance, which pays for nonprod's database
 and nothing else — Fargate and the ALB bill from the first hour. Run one
-environment rather than two, and leave `enable_scale_schedule` on.
+environment rather than two.
 
 The Snowflake side is capped separately by a resource monitor per environment —
 30 credits in nonprod, 70 in prod — which warns at 60% and 80%, refuses new

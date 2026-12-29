@@ -270,32 +270,6 @@ variable "allow_pull_request_deploys" {
   default     = false
 }
 
-# --- cost control ---------------------------------------------------------------
-
-variable "enable_scale_schedule" {
-  description = "Idle the always-on services out of hours. On in nonprod, never in prod."
-  type        = bool
-  default     = false
-}
-
-variable "scale_up_cron" {
-  description = "When the services start, as an AWS cron expression without the wrapper."
-  type        = string
-  default     = "0 8 ? * MON-FRI *"
-}
-
-variable "scale_down_cron" {
-  description = "When they stop."
-  type        = string
-  default     = "0 20 ? * MON-FRI *"
-}
-
-variable "scale_timezone" {
-  description = "Timezone for the schedule."
-  type        = string
-  default     = "UTC"
-}
-
 variable "tags" {
   description = "Extra tags, merged with the platform's own."
   type        = map(string)

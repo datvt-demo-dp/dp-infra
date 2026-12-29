@@ -352,6 +352,10 @@ rebuild from it. What is lost is the window between the last load and the reset.
 can retain before Postgres invalidates it — a bounded failure instead of a full
 disk.
 
+That cap is also why nonprod is not left asleep: an idle RDS still writes about
+0.7 GB of WAL an hour, so `make sleep` for more than about five hours
+invalidates the slot, and ingestion then needs the reset above.
+
 ### A dbt test failed
 
 The Discord message names the failing nodes. Failures are stored, not just
@@ -410,11 +414,9 @@ aws ce get-cost-and-usage --time-period Start=$(date -d '30 days ago' +%Y-%m-%d)
 
 The usual causes, in order of likelihood:
 
-1. The nonprod scale schedule is off, or its timezone is wrong — check
-   `terraform output scale_schedule`.
-2. A warehouse is not suspending. `SHOW WAREHOUSES` and check `auto_suspend`;
+1. A warehouse is not suspending. `SHOW WAREHOUSES` and check `auto_suspend`;
    a long-running query holds it open regardless.
-3. A backfill ran with `airflow_parallelism` tasks at once. Each is a Fargate
+2. A backfill ran with `airflow_parallelism` tasks at once. Each is a Fargate
    task billed per second.
 
 On the Snowflake side, `ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY` attributes

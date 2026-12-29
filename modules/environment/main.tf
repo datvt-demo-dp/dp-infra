@@ -533,20 +533,3 @@ module "github_oidc" {
 
   tags = local.tags
 }
-
-# --- out-of-hours shutdown --------------------------------------------------
-
-module "scale_schedule" {
-  count  = var.enable_scale_schedule ? 1 : 0
-  source = "../scale-schedule"
-
-  cluster_name = module.cluster.cluster_name
-  service_names = concat(
-    module.airflow.service_names,
-    [module.metabase.service_name],
-  )
-  start_cron = var.scale_up_cron
-  stop_cron  = var.scale_down_cron
-  timezone   = var.scale_timezone
-  tags       = local.tags
-}

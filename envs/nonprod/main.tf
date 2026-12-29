@@ -117,8 +117,4 @@ module "environment" {
   ]
   dbt_as_of_date = "2026-12-01"
 
-  enable_scale_schedule = var.enable_scale_schedule
-  scale_up_cron         = var.scale_up_cron
-  scale_down_cron       = var.scale_down_cron
-  scale_timezone        = var.scale_timezone
 }

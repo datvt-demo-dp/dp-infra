@@ -1,9 +1,8 @@
 # prod.
 #
 # Differs from nonprod in exactly the ways that matter and no others:
-# protections on, backups kept, nothing idled on a
-# schedule, and only `main` may deploy. The platform itself is identical, which
-# is what makes nonprod a useful rehearsal.
+# protections on, backups kept, and only `main` may deploy. The platform itself
+# is identical, which is what makes nonprod a useful rehearsal.
 
 image_tag = "prod"
 
@@ -47,9 +46,6 @@ deploy_branches            = ["main"]
 allow_pull_request_deploys = false
 
 github_oidc_provider_arn = "arn:aws:iam::117889972268:oidc-provider/token.actions.githubusercontent.com"
-
-# Never in prod: a scheduler that is off cannot catch up a missed run.
-enable_scale_schedule = false
 
 dbt_threads         = 12
 airflow_parallelism = 12

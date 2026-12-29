@@ -1,9 +1,8 @@
 # nonprod.
 #
 # Built to be thrown away and rebuilt: buckets empty themselves, RDS skips its
-# final snapshot, secrets delete at once so their names can be reused, and the
-# always-on services idle overnight. Every one of those is the opposite of the
-# prod setting, and each is deliberate.
+# final snapshot, and secrets delete at once so their names can be reused. Every
+# one of those is the opposite of the prod setting, and each is deliberate.
 
 image_tag = "nonprod"
 
@@ -40,12 +39,6 @@ deploy_branches            = ["nonprod"]
 allow_pull_request_deploys = true
 
 github_oidc_provider_arn = "arn:aws:iam::117889972268:oidc-provider/token.actions.githubusercontent.com"
-
-# Cuts this environment's cost by roughly 60%.
-enable_scale_schedule = true
-scale_up_cron         = "0 8 ? * MON-FRI *"
-scale_down_cron       = "0 20 ? * MON-FRI *"
-scale_timezone        = "Asia/Ho_Chi_Minh"
 
 # --- public access ----------------------------------------------------------
 #

@@ -124,7 +124,7 @@ resource "aws_ecs_service" "this" {
     ignore_changes = [
       # A deploy registers a new revision and forces a new deployment.
       task_definition,
-      # The scale schedule sets this to zero out of hours.
+      # `make sleep` sets this to zero; an apply must not undo it.
       desired_count,
     ]
   }

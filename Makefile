@@ -107,11 +107,11 @@ db: ## Open psql on $(ENV)'s private database, through SSM
 	@./scripts/db.sh $(ENV)
 
 .PHONY: wake
-wake: ## Start $(ENV)'s services outside their schedule
+wake: ## Start $(ENV)'s services after a `make sleep`
 	@./scripts/power.sh $(ENV) wake
 
 .PHONY: sleep
-sleep: ## Stop $(ENV)'s services until the schedule starts them again
+sleep: ## Stop $(ENV)'s services until `make wake` (not prod)
 	@./scripts/power.sh $(ENV) sleep
 
 .PHONY: ingest

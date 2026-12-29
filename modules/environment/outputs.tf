@@ -79,11 +79,6 @@ output "alarm_topic_arn" {
   value       = module.alerts.topic_arn
 }
 
-output "scale_schedule" {
-  description = "When the always-on services run, if the schedule is enabled."
-  value       = try(module.scale_schedule[0].schedule_summary, "always on")
-}
-
 output "certificate_validation_records" {
   description = <<-EOT
     DNS records the certificate needs in order to be issued.

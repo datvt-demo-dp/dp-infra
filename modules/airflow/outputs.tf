@@ -13,11 +13,6 @@ output "init_task_family" {
   value       = module.init_task.family
 }
 
-output "service_names" {
-  description = "Both services, for the out-of-hours scale schedule."
-  value       = [module.api_server_service.service_name, module.core_service.service_name]
-}
-
 output "admin_password_secret_arn" {
   description = "Secret holding the generated Airflow admin password."
   value       = aws_secretsmanager_secret.admin_password.arn

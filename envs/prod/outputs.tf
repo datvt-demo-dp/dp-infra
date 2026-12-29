@@ -68,11 +68,6 @@ output "alarm_topic_arn" {
   value       = module.environment.alarm_topic_arn
 }
 
-output "scale_schedule" {
-  description = "When the always-on services run."
-  value       = module.environment.scale_schedule
-}
-
 output "certificate_validation_records" {
   description = "DNS records to add at the registrar so the UI certificate is issued."
   value       = module.environment.certificate_validation_records

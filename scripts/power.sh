@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Starts or stops an environment's services outside its schedule.
+# Starts or stops an environment's services by hand.
 #
-# Only for an environment with `enable_scale_schedule`. The schedule itself is
-# untouched, so its next start or stop still happens.
+# They otherwise run all the time, and a stopped environment stays stopped until
+# `wake`: Terraform ignores the desired count. RDS keeps writing WAL while
+# Airflow is down, so sleeping for more than about five hours invalidates the
+# replication slot.
 set -euo pipefail
 
 ENVIRONMENT="${1:-}"
@@ -12,18 +14,19 @@ case "${2:-}" in
   *) echo "usage: power.sh <environment> wake|sleep" >&2; exit 2 ;;
 esac
 
+if [[ "$ENVIRONMENT" == prod && "$count" == 0 ]]; then
+  echo "Refusing to stop prod: a scheduler that is off cannot catch up a missed run." >&2
+  exit 1
+fi
+
 CLUSTER="${ENVIRONMENT}-data-platform"
-targets=$(aws application-autoscaling describe-scalable-targets --service-namespace ecs \
-  --query "ScalableTargets[?starts_with(ResourceId, 'service/${CLUSTER}/')].ResourceId" --output text)
-[[ -n "$targets" ]] || { echo "${ENVIRONMENT} has no scale schedule; its services are always on." >&2; exit 1; }
+arns=$(aws ecs list-services --cluster "$CLUSTER" --query 'serviceArns[]' --output text)
+[[ -n "$arns" && "$arns" != "None" ]] || { echo "${CLUSTER} has no services." >&2; exit 1; }
 
 services=()
-for target in $targets; do
-  service="${target##*/}"
+for arn in $arns; do
+  service="${arn##*/}"
   services+=("$service")
-  aws application-autoscaling register-scalable-target --service-namespace ecs \
-    --resource-id "$target" --scalable-dimension ecs:service:DesiredCount \
-    --min-capacity "$count" --max-capacity "$count" >/dev/null
   aws ecs update-service --cluster "$CLUSTER" --service "$service" --desired-count "$count" \
     --no-cli-pager >/dev/null
   echo "${service}: ${count}"
