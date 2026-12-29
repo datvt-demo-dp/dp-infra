@@ -19,7 +19,7 @@ output "discord_webhook_arn" {
 }
 
 output "ads_api_key_arn" {
-  description = "API key shared by the mock advertising API and its client."
+  description = "API key the dlt ads source sends."
   value       = aws_secretsmanager_secret.ads_api_key.arn
 }
 

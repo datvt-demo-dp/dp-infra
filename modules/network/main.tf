@@ -178,8 +178,7 @@ resource "aws_vpc_security_group_ingress_rule" "service_from_alb" {
   ip_protocol                  = "-1"
 }
 
-# Airflow's scheduler reaches its API server, and the seeder reaches the mock
-# advertising API, without either being exposed to the internet.
+# Airflow's scheduler reaches its API server without a trip through the internet.
 resource "aws_vpc_security_group_ingress_rule" "service_from_service" {
   security_group_id            = aws_security_group.service.id
   description                  = "Between services in this environment"

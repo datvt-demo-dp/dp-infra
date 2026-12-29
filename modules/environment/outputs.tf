@@ -30,21 +30,11 @@ output "ecs_cluster_name" {
 
 output "task_families" {
   description = "Task definition families. Airflow launches by family and so gets the latest revision."
-  value = merge(
-    {
-      ingestion    = module.ingestion_task.family
-      dbt_runner   = module.dbt_task.family
-      airflow_init = module.airflow.init_task_family
-    },
-    # Absent entirely when the simulators are off, rather than present and
-    # empty: a family name that does not exist is worse than a missing key,
-    # because `ecs run-task` on it fails with something that reads like a
-    # permissions problem.
-    var.enable_simulators ? {
-      appdb_seeder = module.simulators[0].seeder_task_family
-      ads_api      = module.simulators[0].ads_api_task_family
-    } : {},
-  )
+  value = {
+    ingestion    = module.ingestion_task.family
+    dbt_runner   = module.dbt_task.family
+    airflow_init = module.airflow.init_task_family
+  }
 }
 
 output "github_deploy_role_arn" {
@@ -87,11 +77,6 @@ output "metabase_connection" {
 output "alarm_topic_arn" {
   description = "SNS topic the alarms publish to."
   value       = module.alerts.topic_arn
-}
-
-output "ads_api_internal_url" {
-  description = "Private URL the ingestion task reaches the mock advertising API on, if it exists."
-  value       = try(module.simulators[0].ads_api_internal_url, null)
 }
 
 output "scale_schedule" {

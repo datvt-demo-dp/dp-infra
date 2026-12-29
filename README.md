@@ -7,7 +7,6 @@ Terraform for the AWS and Snowflake sides of the data platform.
 | **`data-platform-infra`** | this repository |
 | [`data-platform-pipelines`](https://github.com/il-demo-datvt/data-platform-pipelines) | dlt ingestion and Airflow DAGs |
 | [`data-platform-dbt`](https://github.com/il-demo-datvt/data-platform-dbt) | dbt models, tests, the dbt-runner image |
-| [`data-platform-simulators`](https://github.com/vuthanhdatt/data-platform-simulators) | the simulated sources, public, with their own images |
 
 ## What it builds
 

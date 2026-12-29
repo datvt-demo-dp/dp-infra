@@ -182,10 +182,7 @@ data "aws_iam_policy_document" "task" {
     actions = ["ecs:RunTask", "ecs:StopTask"]
 
     # The two families the DAGs actually launch, not `${var.environment}-*`.
-    # The wildcard also covered the application-database seeder, and Airflow has
-    # no business writing to a source system -- the seeder is run by hand, from
-    # the repository that owns it. A permission nobody uses is a permission
-    # nobody notices being used.
+    # A permission nobody uses is a permission nobody notices being used.
     #
     # The trailing `*` is the revision: a task-definition ARN ends `:<revision>`,
     # and the DAGs name the family so that ECS resolves the latest one.

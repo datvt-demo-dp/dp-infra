@@ -107,7 +107,7 @@ resource "aws_ecs_service" "this" {
 
   enable_execute_command = var.enable_execute_command
 
-  # Service discovery rather than a second load balancer: the mock advertising
+  # Service discovery rather than a second load balancer: an internal
   # API is reached only from inside the VPC, by the ingestion task, and a
   # private DNS name costs nothing.
   dynamic "service_registries" {

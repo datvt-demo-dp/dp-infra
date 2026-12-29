@@ -63,9 +63,8 @@ resource "aws_secretsmanager_secret_version" "placeholder" {
   }
 }
 
-# The mock advertising API's key is the one secret with no external owner, so
-# there is no reason to make somebody paste it in: generating it here means the
-# API and its client agree without a manual step.
+# The key the dlt ads source sends. No ads API is connected, so this is a
+# generated placeholder: the ingestion task cannot start without the secret.
 resource "random_password" "ads_api_key" {
   length  = 40
   special = false

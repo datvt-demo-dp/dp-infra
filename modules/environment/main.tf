@@ -42,16 +42,8 @@ locals {
     ingestion = "ghcr.io/${var.github_owner}/data-platform-pipelines/ingestion:${var.image_tag}"
     airflow   = "ghcr.io/${var.github_owner}/data-platform-pipelines/airflow:${var.image_tag}"
     dbt       = "ghcr.io/${var.github_owner}/data-platform-dbt:${var.image_tag}"
-
-    # The simulated sources live in their own public repository under a
-    # different owner, with their own release cadence: a change to a fake ad
-    # platform has nothing to do with a platform release, and tying them to the
-    # same tag would mean pretending otherwise.
-    ads_api      = "ghcr.io/${var.simulators_owner}/data-platform-simulators/ads-api:${var.simulators_image_tag}"
-    appdb_seeder = "ghcr.io/${var.simulators_owner}/data-platform-simulators/appdb-seeder:${var.simulators_image_tag}"
   }
 
-  ads_api_host     = "ads-api.${var.environment}.data-platform.local"
   airflow_api_host = "airflow-api.${var.environment}.data-platform.local"
 }
 
@@ -301,7 +293,6 @@ module "ingestion_task" {
         DP_APPDB_TABLES            = join(",", var.appdb_tables)
         DP_REPLICATION_SLOT        = "dlt_${var.environment}_slot"
         DP_REPLICATION_PUBLICATION = "dlt_${var.environment}_pub"
-        DP_ADS_API_BASE_URL        = "http://${local.ads_api_host}:8000"
         DP_ADS_API_PAGE_SIZE       = "100"
       })
 
@@ -414,43 +405,6 @@ resource "aws_service_discovery_service" "airflow_api" {
   # stopped task's Cloud Map instance itself, which is why these services were
   # created and registered perfectly well with the config absent. Cloud Map
   # simply does no health evaluation of its own, and nothing here asked it to.
-
-  tags = local.tags
-}
-
-# --- the simulated source systems ---------------------------------------------
-#
-# One flag, one module. Everything the demo needs in order to have data and
-# everything a real deployment would delete.
-
-module "simulators" {
-  count  = var.enable_simulators ? 1 : 0
-  source = "../simulators"
-
-  environment      = var.environment
-  aws_region       = data.aws_region.current.region
-  cpu_architecture = var.cpu_architecture
-
-  ads_api_image = local.images.ads_api
-  seeder_image  = local.images.appdb_seeder
-
-  cluster_arn        = module.cluster.cluster_arn
-  execution_role_arn = module.cluster.task_execution_role_arn
-  # The seeder writes to the source database, so it borrows the ingestion role's
-  # access to that secret and nothing more. The API gets no role at all.
-  seeder_task_role_arn = aws_iam_role.ingestion.arn
-  log_group_name       = module.cluster.log_group_name
-
-  service_discovery_namespace_id = aws_service_discovery_private_dns_namespace.this.id
-  ads_api_host                   = local.ads_api_host
-
-  vpc_id                 = module.network.vpc_id
-  subnet_ids             = module.network.public_subnet_ids
-  security_group_id      = module.network.service_security_group_id
-  enable_execute_command = var.enable_execute_command
-
-  appdb_dsn_secret_arn   = "${module.database.master_secret_arn}:dsn::"
-  ads_api_key_secret_arn = module.secrets.ads_api_key_arn
 
   tags = local.tags
 }
@@ -590,7 +544,6 @@ module "scale_schedule" {
   service_names = concat(
     module.airflow.service_names,
     [module.metabase.service_name],
-    module.simulators[*].ads_api_service_name,
   )
   start_cron = var.scale_up_cron
   stop_cron  = var.scale_down_cron
