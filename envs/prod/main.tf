@@ -113,7 +113,7 @@ module "environment" {
   # and changed by hand through scripts/db.sh.
   appdb_tables = [
     "users", "sessions", "events",
-    "workspaces", "workspace_members", "member_activity", "subscription_changes", "invoices",
+    "workspaces", "workspace_members", "member_activity", "subscription_changes",
   ]
   dbt_as_of_date = "2026-12-01"
 

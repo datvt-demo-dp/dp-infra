@@ -27,6 +27,6 @@ variable "appdb_tables" {
   type        = list(string)
   default = [
     "users", "sessions", "events",
-    "workspaces", "workspace_members", "member_activity", "subscription_changes", "invoices",
+    "workspaces", "workspace_members", "member_activity", "subscription_changes",
   ]
 }
