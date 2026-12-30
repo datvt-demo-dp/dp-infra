@@ -63,26 +63,6 @@ resource "aws_secretsmanager_secret_version" "placeholder" {
   }
 }
 
-# The key the dlt ads source sends. No ads API is connected, so this is a
-# generated placeholder: the ingestion task cannot start without the secret.
-resource "random_password" "ads_api_key" {
-  length  = 40
-  special = false
-}
-
-resource "aws_secretsmanager_secret" "ads_api_key" {
-  name_prefix             = "${var.name_prefix}/ads-api-key-"
-  description             = "API key shared by the mock advertising API and its dlt client"
-  recovery_window_in_days = var.recovery_window_days
-
-  tags = merge(var.tags, { Name = "${var.name_prefix}/ads-api-key" })
-}
-
-resource "aws_secretsmanager_secret_version" "ads_api_key" {
-  secret_id     = aws_secretsmanager_secret.ads_api_key.id
-  secret_string = random_password.ads_api_key.result
-}
-
 # Airflow encrypts connection passwords and variables with this. Rotating it
 # makes every stored connection unreadable, so it is generated once and then
 # left alone.

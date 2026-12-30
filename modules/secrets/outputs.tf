@@ -18,11 +18,6 @@ output "discord_webhook_arn" {
   value       = aws_secretsmanager_secret.this["discord-webhook-url"].arn
 }
 
-output "ads_api_key_arn" {
-  description = "API key the dlt ads source sends."
-  value       = aws_secretsmanager_secret.ads_api_key.arn
-}
-
 output "airflow_fernet_key_arn" {
   description = "Fernet key Airflow encrypts its connections with."
   value       = aws_secretsmanager_secret.airflow_fernet_key.arn
@@ -38,7 +33,6 @@ output "all_secret_arns" {
   value = concat(
     [for secret in aws_secretsmanager_secret.this : secret.arn],
     [
-      aws_secretsmanager_secret.ads_api_key.arn,
       aws_secretsmanager_secret.airflow_fernet_key.arn,
       aws_secretsmanager_secret.airflow_jwt_secret.arn,
     ],

@@ -293,13 +293,11 @@ module "ingestion_task" {
         DP_APPDB_TABLES            = join(",", var.appdb_tables)
         DP_REPLICATION_SLOT        = "dlt_${var.environment}_slot"
         DP_REPLICATION_PUBLICATION = "dlt_${var.environment}_pub"
-        DP_ADS_API_PAGE_SIZE       = "100"
       })
 
       secrets = {
         DP_SNOWFLAKE_PRIVATE_KEY = module.secrets.snowflake_dlt_key_arn
         DP_DISCORD_WEBHOOK_URL   = module.secrets.discord_webhook_arn
-        DP_ADS_API_KEY           = module.secrets.ads_api_key_arn
         # The master DSN, because logical replication requires a superuser-ish
         # role and RDS does not grant REPLICATION to anybody else.
         DP_APPDB_DSN = "${module.database.master_secret_arn}:dsn::"
