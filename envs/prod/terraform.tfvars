@@ -8,7 +8,7 @@ image_tag = "prod"
 
 vpc_cidr = "10.20.0.0/16"
 
-# Narrow this. Prod's UIs have no TLS and no authentication either.
+# Open deliberately, as in nonprod: TLS and a login protect both UIs.
 allowed_ingress_cidrs = ["0.0.0.0/0"]
 
 # Buckets refuse to empty themselves, RDS keeps a final snapshot, deletion

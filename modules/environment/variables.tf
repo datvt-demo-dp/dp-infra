@@ -327,7 +327,10 @@ variable "github_ids" {
 variable "appdb_tables" {
   description = "Application-database tables to replicate."
   type        = list(string)
-  default     = ["users", "subscriptions", "sessions", "events"]
+  default = [
+    "users", "sessions", "events",
+    "workspaces", "workspace_members", "member_activity", "subscription_changes",
+  ]
 }
 
 variable "dbt_as_of_date" {

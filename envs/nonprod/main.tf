@@ -109,12 +109,6 @@ module "environment" {
   deploy_branches            = var.deploy_branches
   allow_pull_request_deploys = var.allow_pull_request_deploys
 
-  # The fixed demo dataset, which ends on 30 November 2026. It is loaded once
-  # and changed by hand through scripts/db.sh.
-  appdb_tables = [
-    "users", "sessions", "events",
-    "workspaces", "workspace_members", "member_activity", "subscription_changes",
-  ]
+  # The demo dataset is fixed and ends on 30 November 2026.
   dbt_as_of_date = "2026-12-01"
-
 }

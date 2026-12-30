@@ -71,7 +71,7 @@ skip-check:
   # Secrets hold a Snowflake private key, a Discord webhook and database
   # credentials. Rotating any of them automatically means Lambda code that knows
   # how to re-key Snowflake and redeploy the consumers; until that exists,
-  # rotation is a manual runbook step (RUNBOOK.md), not an unimplemented one.
+  # rotation is by hand: replace the file in .keys/ and run `make secrets`.
   - CKV2_AWS_57  # Secrets Manager automatic rotation
   - CKV_AWS_149  # Secrets Manager secret encrypted with a CMK
 

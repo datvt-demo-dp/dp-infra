@@ -141,20 +141,9 @@ password; nothing behind it is unauthenticated.
 
 ## Getting it running
 
-Tomorrow's sequence is in [RUNBOOK.md](RUNBOOK.md), in order, with the commands.
-In outline:
-
-```bash
-make keys                       # Snowflake key pairs; prints what to paste where
-make bootstrap                  # once per AWS account
-cp envs/nonprod/backend.hcl.example envs/nonprod/backend.hcl   # then fill it in
-make init ENV=nonprod
-make plan ENV=nonprod
-make apply ENV=nonprod
-make airflow-init ENV=nonprod       # creates the databases, migrates Airflow
-# load the application's tables with scripts/db.sh, then:
-make ingest ENV=nonprod             # first CDC run: creates the slot, lands the snapshot
-```
+The steps, for every environment, are in `interview/runbook.md`, in the folder
+that holds these repositories. Every variable and secret is in
+`interview/config.md` beside it.
 
 There is no replication bootstrap step. The first `ingest-app-db` run creates
 the publication and the slot and loads the initial snapshot, because Postgres
@@ -217,9 +206,9 @@ feature/* ──PR──► nonprod ──(merge: apply nonprod)──► PR ─
 > **The prod approval gate is not active.** Required reviewers, branch
 > protection and rulesets are all paid features for private repositories, and
 > this organization is on the free plan — GitHub refuses them with HTTP 403 or
-> 422. The workflows are written as though the gate exists, because it should;
-> `RUNBOOK.md` step 4 sets out how to make it real. Until then prod is
-> applied only by starting its workflow by hand.
+> 422. The workflows are written as though the gate exists, because it should. A
+> paid GitHub plan, or public repositories, would make it real. Until then prod
+> is applied only by starting its workflow by hand.
 
 A pull request runs format, validate, tflint and checkov, then plans
 nonprod and posts the plan as a comment it updates in place. A merge runs
@@ -272,7 +261,7 @@ per GB-month.
 Roughly **$309/month** for both, excluding Snowflake credits. Everything runs
 around the clock. `make sleep ENV=nonprod` takes the three Fargate services to
 zero until `make wake`, but RDS and the ALB are still billed, and sleeping for
-more than about five hours invalidates the replication slot (see the RUNBOOK).
+more than about five hours invalidates the replication slot.
 
 **This is not a free-tier deployment.** The twelve-month free tier covers 750
 hours of a `db.t3`/`db.t4g.micro` RDS instance, which pays for nonprod's database

@@ -63,5 +63,4 @@ else
 fi
 
 echo "Set ${ENVIRONMENT}/${SECRET_NAME}."
-echo "Restart anything already running that reads it: a secret is injected at"
-echo "container start, so a running task still holds the old value."
+echo "  A running service keeps the old value until: make wake ENV=${ENVIRONMENT}"

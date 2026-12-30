@@ -9,6 +9,10 @@ SHELL := /bin/bash
 ENV ?= nonprod
 ENV_DIR := envs/$(ENV)
 TF := terraform
+KEYS := .keys
+
+# For the Lambda that forwards alarms. CI passes the same value from a GitHub secret.
+export TF_VAR_discord_webhook_url ?= $(or $(shell cat $(KEYS)/discord_webhook_url 2>/dev/null),replace-me)
 
 .PHONY: help
 help: ## Show this help
@@ -98,6 +102,14 @@ bootstrap: ## Create the state bucket and the OIDC provider. Once per account.
 keys: ## Generate the Snowflake key pairs and print what to paste where
 	./scripts/make-keypair.sh
 
+.PHONY: secrets
+secrets: ## Fill $(ENV)'s secrets from .keys/, after the apply that created them
+	@for name in dlt dbt metabase; do \
+		./scripts/set-secret.sh $(ENV) snowflake-$$name-private-key $(KEYS)/snowflake_$${name}_key.p8 || exit 1; \
+	done
+	@./scripts/set-secret.sh $(ENV) discord-webhook-url $(KEYS)/discord_webhook_url
+	@./scripts/set-secret.sh $(ENV) ghcr/pull $(KEYS)/ghcr.json
+
 .PHONY: airflow-init
 airflow-init: ## Create the databases and migrate Airflow's schema in $(ENV)
 	./scripts/run-task.sh $(ENV) $(ENV)-airflow-init
@@ -106,8 +118,16 @@ airflow-init: ## Create the databases and migrate Airflow's schema in $(ENV)
 db: ## Open psql on $(ENV)'s private database, through SSM
 	@./scripts/db.sh $(ENV)
 
+.PHONY: tunnel
+tunnel: ## Keep a local port open to $(ENV)'s database, for DBeaver
+	@./scripts/db.sh $(ENV) --tunnel
+
+.PHONY: db-password
+db-password: ## Print $(ENV)'s database password
+	@./scripts/db.sh $(ENV) --password
+
 .PHONY: wake
-wake: ## Start $(ENV)'s services after a `make sleep`
+wake: ## Start or restart $(ENV)'s services, and wait until they are ready
 	@./scripts/power.sh $(ENV) wake
 
 .PHONY: sleep

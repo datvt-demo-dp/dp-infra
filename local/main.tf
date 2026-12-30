@@ -173,8 +173,9 @@ module "ingestion_task" {
         DP_LANDING_SCHEMA      = "${var.dev_prefix}_landing"
         DP_APPDB_DSN           = "postgresql://postgres:postgres@postgres:5432/appdb"
         DP_APPDB_TABLES        = join(",", var.appdb_tables)
-        DP_ADS_API_BASE_URL    = "http://ads-api:8000"
-        DP_ADS_API_KEY         = "local-dev-key"
+        # `python3 ads_api.py` on this machine, through Docker's default bridge.
+        DP_ADS_API_BASE_URL = "http://172.17.0.1:8000"
+        DP_ADS_API_KEY      = "local-dev-key"
       }
 
       secrets = {
