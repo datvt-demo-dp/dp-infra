@@ -31,7 +31,7 @@ output "ecs_cluster_name" {
 output "task_families" {
   description = "Task definition families. Airflow launches by family and so gets the latest revision."
   value = {
-    ingestion    = module.ingestion_task.family
+    ingestion    = { for name, task in module.ingestion_task : name => task.family }
     dbt_runner   = module.dbt_task.family
     airflow_init = module.airflow.init_task_family
   }

@@ -59,9 +59,7 @@ check-all: fmt-check validate lint security ## Everything CI runs
 
 .PHONY: local-apply
 local-apply: ## Apply the local configuration against Floci
-	cd local && $(TF) init -input=false && $(TF) apply -auto-approve \
-		-replace=module.ingestion_task.aws_ecs_task_definition.this \
-		-replace=module.dbt_task.aws_ecs_task_definition.this
+	cd local && $(TF) init -input=false && $(TF) apply -auto-approve
 
 .PHONY: local-destroy
 local-destroy: ## Destroy the local configuration
@@ -138,7 +136,7 @@ sleep: ## Stop $(ENV)'s services until `make wake` (not prod)
 ingest: ## Run the CDC pipeline in $(ENV) now, instead of waiting for the schedule
 	@# The first run creates the publication and slot and lands the initial
 	@# snapshot by itself; there is no separate bootstrap step.
-	./scripts/run-task.sh $(ENV) $(ENV)-ingestion dataplatform ingest-app-db
+	./scripts/run-task.sh $(ENV) $(ENV)-ingest-app-db dataplatform ingest-app-db
 
 .PHONY: urls
 urls: ## Print where the UIs are

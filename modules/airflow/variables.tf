@@ -153,14 +153,9 @@ variable "dag_bundle_bucket" {
   default     = null
 }
 
-variable "ingestion_task_family" {
-  description = "Task definition family for the dlt ingestion task."
-  type        = string
-}
-
-variable "dbt_task_family" {
-  description = "Task definition family for the dbt runner."
-  type        = string
+variable "pipeline_task_families" {
+  description = "Task definition families the DAGs may launch."
+  type        = list(string)
 }
 
 variable "passable_role_arns" {

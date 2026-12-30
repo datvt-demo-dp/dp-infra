@@ -18,9 +18,8 @@ variable "image_tag" {
     Tag the services start on.
 
     `nonprod` and `prod` are moving tags the CI pipeline keeps pointing at the
-    newest build for that branch. Terraform sets the initial image and then
-    stops caring: task definitions ignore `container_definitions`, so a deploy
-    pins an exact `sha-<commit>` without Terraform rolling it back.
+    newest build for that branch. Only a new environment uses this: every deploy
+    saves its exact `sha-<commit>` in Parameter Store, and Terraform reads that.
   EOT
   type        = string
 }

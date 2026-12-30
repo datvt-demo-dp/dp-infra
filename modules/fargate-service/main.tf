@@ -1,10 +1,9 @@
 # A long-running Fargate service, optionally behind the environment's load
 # balancer.
 #
-# Paired with `ecs-task-definition`, which owns the task's shape. The service
-# itself ignores `task_definition` so that a deploy's `update-service
-# --force-new-deployment` picks up the newest revision without Terraform
-# rolling it back on the next apply.
+# Paired with `ecs-task-definition`, which follows the newest revision whoever
+# registered it. After a deploy the service is already on that revision; after a
+# settings change the apply moves it to the new one, which restarts it.
 
 terraform {
   required_version = ">= 1.9"
@@ -122,8 +121,6 @@ resource "aws_ecs_service" "this" {
 
   lifecycle {
     ignore_changes = [
-      # A deploy registers a new revision and forces a new deployment.
-      task_definition,
       # `make sleep` sets this to zero; an apply must not undo it.
       desired_count,
     ]

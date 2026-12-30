@@ -96,11 +96,19 @@ data "aws_iam_policy_document" "deploy" {
       "ecs:DescribeTaskDefinition",
       "ecs:RegisterTaskDefinition",
       "ecs:ListTaskDefinitions",
+      "ecs:ListTaskDefinitionFamilies",
       "ecs:TagResource",
     ]
     # Task definition ARNs cannot be scoped on Register, which AWS documents as
     # requiring "*". The role is still limited to the actions above.
     resources = ["*"]
+  }
+
+  # Terraform reads the tag back, so that an apply keeps the deployed image.
+  statement {
+    sid       = "SaveTheDeployedImageTag"
+    actions   = ["ssm:PutParameter"]
+    resources = var.image_parameter_arns
   }
 
   statement {

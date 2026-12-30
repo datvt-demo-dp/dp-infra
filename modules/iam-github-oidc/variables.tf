@@ -61,6 +61,11 @@ variable "passable_role_arns" {
   type        = list(string)
 }
 
+variable "image_parameter_arns" {
+  description = "SSM parameters a deploy saves its image tag in."
+  type        = list(string)
+}
+
 variable "artifact_bucket_arns" {
   description = "Buckets the deploy role may read and write, for dbt artefacts and DAG bundles."
   type        = list(string)

@@ -21,7 +21,7 @@ Terraform for the AWS and Snowflake sides of the data platform.
 │                                  + triggerer in one task)                     │
 │                  │                                                            │
 │                  │ EcsRunTaskOperator, deferrable                             │
-│                  ├──► <env>-ingestion    dlt: CDC and the advertising API     │
+│                  ├──► <env>-ingest-*     dlt: one task per pipeline           │
 │                  └──► <env>-dbt-runner   dbt build                            │
 │                                                                               │
 │  RDS Postgres (private subnets, rds.logical_replication=1)                    │
@@ -52,8 +52,8 @@ modules/
   rds-postgres/                  one instance, three logical databases
   ecs-cluster/                   cluster, log group, GHCR credentials,
                                  execution role
-  ecs-task-definition/           reusable; Terraform owns the shape, deploys
-                                 own the image
+  ecs-task-definition/           reusable; Terraform owns it, deploys choose
+                                 the image tag
   fargate-service/               service, target group, listener, Cloud Map
   airflow/                       api-server + core, the init task, task role
   metabase/                      service and its application database
@@ -85,13 +85,23 @@ database is in private subnets with no route out at all.
 Three instances would be tidier and cost three times as much; the separation
 that matters is by database and by role, not by instance.
 
-**Terraform owns the task definition's shape; deploys own the image.** Every
-`aws_ecs_task_definition` sets `ignore_changes = [container_definitions]`, and
-every `aws_ecs_service` ignores `task_definition`. A deploy from an application
-repository reads the live definition, swaps only the image and re-registers, so
-Terraform keeps owning cpu, memory, roles, secrets and logging without fighting
-it. Airflow launches tasks by family name, so it always gets the newest
-revision and is never redeployed for a model or pipeline change.
+**Terraform owns the task definitions; deploys choose the image.** A deploy
+saves its image tag in Parameter Store (`/data-platform/<env>/images/<name>`),
+then registers a revision with that image. Terraform reads the tag back and
+follows the newest revision, so an apply keeps the deployed image and still
+applies every change to cpu, memory, roles, settings and secrets. Changing the
+settings of Airflow or Metabase restarts them.
+
+This used to be `ignore_changes = [container_definitions]`. That protected the
+image, but it also ignored settings and secrets: a removed secret was deleted
+while the live definition still listed it, and the container could not start.
+
+**One task definition per ingestion pipeline.** They share an image, but each
+lists only its own settings and secrets, so one pipeline's missing secret cannot
+stop another. They are the entries of a map in
+`modules/environment/pipelines.tf`; adding a pipeline means adding an entry
+there, one in `local/main.tf`, and a line in `modules/secrets` if it has a
+secret. Apply that before the pipelines repository deploys the DAG.
 
 **Secrets are created empty.** Terraform creates each secret, seeds it with
 `replace-me`, and then ignores the value. The real value is written once by
@@ -192,10 +202,9 @@ same image, run the same way, with a real Postgres behind it.
 Validating each module standalone matters because a module not called by any
 root is never reached by the roots' validation, and would rot unnoticed.
 
-The weekly drift check is not there to prevent drift — this platform
-deliberately changes task definitions outside Terraform — but to notice it. An
-empty plan every Monday is the only evidence that the `ignore_changes`
-boundaries are drawn where they are meant to be.
+The weekly drift check is not there to prevent drift but to notice it. Deploys
+register task definitions outside Terraform, so an empty plan every Monday is
+the evidence that Terraform and the deploys agree on what is live.
 
 ## CI/CD
 

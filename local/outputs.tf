@@ -13,9 +13,9 @@ output "cluster_name" {
   value       = module.cluster.cluster_name
 }
 
-output "ingestion_task_family" {
-  description = "The task definition family that was registered."
-  value       = module.ingestion_task.family
+output "ingestion_task_families" {
+  description = "The ingestion task definition families, by pipeline."
+  value       = { for name, task in module.ingestion_task : name => task.family }
 }
 
 output "subnet_ids" {

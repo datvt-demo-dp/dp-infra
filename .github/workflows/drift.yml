@@ -1,9 +1,7 @@
 # A weekly check that the real infrastructure still matches the code.
 #
-# Drift is inevitable on a platform where deploys deliberately change task
-# definitions outside Terraform, and the point of this is not to prevent it but
-# to notice it: an empty plan every Monday is the only evidence that the
-# `ignore_changes` boundaries are drawn where they are supposed to be.
+# Deploys register task definitions outside Terraform, which then follows them.
+# An empty plan every Monday is the evidence that both agree on what is live.
 name: Drift
 
 on:

@@ -38,13 +38,42 @@ locals {
     ManagedBy   = "terraform"
   })
 
+  image_repositories = {
+    ingestion = "ghcr.io/${var.github_owner}/data-platform-pipelines/ingestion"
+    airflow   = "ghcr.io/${var.github_owner}/data-platform-pipelines/airflow"
+    dbt       = "ghcr.io/${var.github_owner}/data-platform-dbt"
+  }
+
+  # The deployed images: the repository, plus the tag the last deploy saved.
   images = {
-    ingestion = "ghcr.io/${var.github_owner}/data-platform-pipelines/ingestion:${var.image_tag}"
-    airflow   = "ghcr.io/${var.github_owner}/data-platform-pipelines/airflow:${var.image_tag}"
-    dbt       = "ghcr.io/${var.github_owner}/data-platform-dbt:${var.image_tag}"
+    for name, repository in local.image_repositories :
+    name => "${repository}:${aws_ssm_parameter.image_tag[name].insecure_value}"
   }
 
   airflow_api_host = "airflow-api.${var.environment}.data-platform.local"
+}
+
+# --- deployed images --------------------------------------------------------
+# The tag of each image that is live. A deploy writes its tag here and registers
+# the image; Terraform reads the tag, so it can manage whole task definitions
+# without rolling an image back. A new environment starts on `var.image_tag`.
+
+resource "aws_ssm_parameter" "image_tag" {
+  # checkov:skip=CKV2_AWS_34:An image tag is not a secret.
+  for_each = local.image_repositories
+
+  name        = "/data-platform/${var.environment}/images/${each.key}"
+  description = "Tag of the ${each.key} image that is deployed. Written by its repository's deploy."
+  type        = "String"
+  # `value` is always marked sensitive, which would hide every task definition
+  # change in the plan.
+  insecure_value = var.image_tag
+
+  tags = local.tags
+
+  lifecycle {
+    ignore_changes = [insecure_value]
+  }
 }
 
 # --- foundation -------------------------------------------------------------
@@ -239,81 +268,8 @@ resource "aws_iam_role_policy_attachment" "dbt_exec" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
-# --- pipeline task definitions ------------------------------------------------
-
-locals {
-  snowflake_environment = {
-    DP_ENVIRONMENT         = var.environment
-    DP_SNOWFLAKE_ACCOUNT   = var.snowflake_account
-    DP_SNOWFLAKE_USER      = module.snowflake.service_users.dlt
-    DP_SNOWFLAKE_ROLE      = module.snowflake.roles.loader
-    DP_SNOWFLAKE_WAREHOUSE = module.snowflake.warehouses.LOADING
-    DP_SNOWFLAKE_DATABASE  = module.snowflake.database
-    DP_LANDING_SCHEMA      = "landing"
-
-    # dlt loads through Snowflake's *internal* stage. S3 staging is not possible
-    # in this account: AWS's organization policy stops Snowflake from assuming
-    # any role here. See AGENTS.md.
-    #
-    # Note that editing this block does not by itself change anything running:
-    # the task definition sets `ignore_changes = [container_definitions]`, so a
-    # new revision has to be registered from the live one the way
-    # data-platform-pipelines/scripts/deploy_image.sh does. Do not reach for
-    # `-replace` instead -- that re-registers from `local.images`, rolling the
-    # image back from the deployed `sha-` tag to `:${var.image_tag}`.
-    AWS_DEFAULT_REGION = data.aws_region.current.region
-  }
-}
-
-module "ingestion_task" {
-  source = "../ecs-task-definition"
-
-  name_prefix              = var.environment
-  task_name                = "ingestion"
-  aws_region               = data.aws_region.current.region
-  cpu                      = var.ingestion_cpu
-  memory                   = var.ingestion_memory
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = module.cluster.task_execution_role_arn
-  task_role_arn            = aws_iam_role.ingestion.arn
-  registry_credentials_arn = module.cluster.ghcr_secret_arn
-  log_group_name           = module.cluster.log_group_name
-  tags                     = local.tags
-
-  containers = [
-    {
-      name  = "ingestion"
-      image = local.images.ingestion
-      # Airflow overrides this per task: `ingest-app-db` and `ingest-ads`
-      # are the same image, the same role and the same entry point.
-      command = ["dataplatform", "check-config"]
-
-      environment = merge(local.snowflake_environment, {
-        DP_APPDB_SCHEMA            = "app"
-        DP_APPDB_TABLES            = join(",", var.appdb_tables)
-        DP_REPLICATION_SLOT        = "dlt_${var.environment}_slot"
-        DP_REPLICATION_PUBLICATION = "dlt_${var.environment}_pub"
-      })
-
-      secrets = {
-        DP_SNOWFLAKE_PRIVATE_KEY = module.secrets.snowflake_dlt_key_arn
-        DP_DISCORD_WEBHOOK_URL   = module.secrets.discord_webhook_arn
-        # The master DSN, because logical replication requires a superuser-ish
-        # role and RDS does not grant REPLICATION to anybody else.
-        DP_APPDB_DSN = "${module.database.master_secret_arn}:dsn::"
-      }
-
-      # Not read-only. dlt writes its pipeline working directory under /tmp, and
-      # the obvious fix -- a writable volume mounted there -- does not work on
-      # Fargate: the volume arrives as root:root 0755 whatever the image says, and
-      # this container runs as uid 10001, so every write fails with "No usable
-      # temporary directory". Confirmed by running `ls -ld /tmp; touch /tmp/x` in
-      # the live task. Making it work would need a root init container to chmod
-      # the volume; that is more moving parts than the hardening is worth here.
-      readonly_root_filesystem = false
-    },
-  ]
-}
+# --- dbt task definition ------------------------------------------------------
+# The ingestion pipelines are in pipelines.tf.
 
 module "dbt_task" {
   source = "../ecs-task-definition"
@@ -440,8 +396,10 @@ module "airflow" {
   logs_bucket       = module.buckets.airflow_bucket
   dag_bundle_bucket = module.buckets.airflow_bucket
 
-  ingestion_task_family = module.ingestion_task.family
-  dbt_task_family       = module.dbt_task.family
+  pipeline_task_families = concat(
+    [for task in module.ingestion_task : task.family],
+    [module.dbt_task.family],
+  )
 
   passable_role_arns = [
     aws_iam_role.ingestion.arn,
@@ -515,6 +473,8 @@ module "github_oidc" {
   allow_pull_requests = var.allow_pull_request_deploys
   oidc_provider_arn   = var.github_oidc_provider_arn
   ecs_cluster_arn     = module.cluster.cluster_arn
+
+  image_parameter_arns = [for parameter in aws_ssm_parameter.image_tag : parameter.arn]
 
   passable_role_arns = [
     aws_iam_role.ingestion.arn,

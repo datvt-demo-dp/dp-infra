@@ -1,10 +1,10 @@
 # A Fargate task definition, with one or more containers.
 #
-# Terraform owns the *shape* of a task definition -- cpu, memory, roles,
-# secrets, log configuration -- and a deploy from an application repository
-# only swaps the image. `ignore_changes = [container_definitions]` is what makes
-# that division hold: without it every `terraform apply` would roll the image
-# back to whatever was committed here.
+# Terraform owns the whole definition. A deploy from an application repository
+# registers a revision that differs only in its image, and saves the image's tag
+# where the caller reads it (`aws_ssm_parameter.image_tag` in
+# `modules/environment`). So a changed setting or secret takes effect on the next
+# apply, and an apply never rolls an image back.
 #
 # Airflow launches tasks by family name, so it always gets the latest ACTIVE
 # revision and never needs redeploying when an application repository ships.
@@ -107,6 +107,10 @@ resource "aws_ecs_task_definition" "this" {
   execution_role_arn       = var.execution_role_arn
   task_role_arn            = var.task_role_arn
 
+  # Compare with the newest revision, which may be a deploy's, not with the last
+  # one Terraform registered.
+  track_latest = true
+
   runtime_platform {
     operating_system_family = "LINUX"
     cpu_architecture        = var.cpu_architecture
@@ -125,8 +129,8 @@ resource "aws_ecs_task_definition" "this" {
   tags = merge(var.tags, { Name = "${var.name_prefix}-${var.task_name}" })
 
   lifecycle {
-    # Deploys from the application repositories register new revisions with new
-    # images. Terraform must not fight them.
-    ignore_changes = [container_definitions]
+    # The new revision first, then the old one goes, so there is always one to
+    # launch. A secret that is no longer used is deleted after both.
+    create_before_destroy = true
   }
 }

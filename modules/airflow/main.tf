@@ -92,13 +92,12 @@ locals {
     AWS_DEFAULT_REGION = data.aws_region.current.region
 
     # Read by `dags/common/config.py` to build each EcsRunTaskOperator.
-    DP_ENVIRONMENT               = var.environment
-    DP_ECS_CLUSTER               = var.ecs_cluster_name
-    DP_SUBNET_IDS                = join(",", var.subnet_ids)
-    DP_SECURITY_GROUP_IDS        = var.security_group_id
-    DP_INGESTION_TASK_DEFINITION = var.ingestion_task_family
-    DP_DBT_TASK_DEFINITION       = var.dbt_task_family
-    DP_TASK_LOG_GROUP            = var.log_group_name
+    # The task families are named after the environment, so they are not passed.
+    DP_ENVIRONMENT        = var.environment
+    DP_ECS_CLUSTER        = var.ecs_cluster_name
+    DP_SUBNET_IDS         = join(",", var.subnet_ids)
+    DP_SECURITY_GROUP_IDS = var.security_group_id
+    DP_TASK_LOG_GROUP     = var.log_group_name
   }
 
   common_secrets = {
@@ -181,14 +180,14 @@ data "aws_iam_policy_document" "task" {
     sid     = "RunPipelineTasks"
     actions = ["ecs:RunTask", "ecs:StopTask"]
 
-    # The two families the DAGs actually launch, not `${var.environment}-*`.
+    # The families the DAGs actually launch, not `${var.environment}-*`.
     # A permission nobody uses is a permission nobody notices being used.
     #
     # The trailing `*` is the revision: a task-definition ARN ends `:<revision>`,
     # and the DAGs name the family so that ECS resolves the latest one.
     resources = [
-      for family in [var.ingestion_task_family, var.dbt_task_family] :
-      "arn:aws:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/${family}*"
+      for family in var.pipeline_task_families :
+      "arn:aws:ecs:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:task-definition/${family}:*"
     ]
 
     condition {
