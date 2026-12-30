@@ -4,8 +4,7 @@
 # protections on, backups kept, and only `main` may deploy. The platform itself
 # is identical, which is what makes nonprod a useful rehearsal.
 
-environment = "prod"
-image_tag   = "prod"
+image_tag = "prod"
 
 vpc_cidr = "10.20.0.0/16"
 
