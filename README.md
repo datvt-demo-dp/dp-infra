@@ -63,13 +63,14 @@ modules/
   iam-github-oidc/               per-environment deploy role
   snowflake-environment/         database, schemas, warehouses, roles, users
   environment/                   composes all of the above into one environment
-envs/nonprod/  envs/prod/        thin callers; the difference is terraform.tfvars
+envs/shared/                     the one configuration both environments link to
+envs/nonprod/  envs/prod/        where Terraform runs: own terraform.tfvars and state
 local/                           a subset, against Floci, on a laptop
 scripts/                         key pairs, secrets, running a task by hand
 ```
 
-`envs/nonprod` and `envs/prod` call the same `modules/environment` with
-different variable values. That is the point: "nonprod behaves like prod" is
+`envs/nonprod` and `envs/prod` link to the same files in `envs/shared`, which call
+`modules/environment` with different variable values. That is the point: "nonprod behaves like prod" is
 checkable by diffing two `terraform.tfvars` files rather than by reading two
 diverging configurations.
 

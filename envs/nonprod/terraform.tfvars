@@ -4,7 +4,8 @@
 # final snapshot, and secrets delete at once so their names can be reused. Every
 # one of those is the opposite of the prod setting, and each is deliberate.
 
-image_tag = "nonprod"
+environment = "nonprod"
+image_tag   = "nonprod"
 
 vpc_cidr = "10.10.0.0/16"
 
