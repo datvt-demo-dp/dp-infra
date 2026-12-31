@@ -144,7 +144,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   }
 
   security_group_id = aws_security_group.alb.id
-  description       = "HTTP from an allow-listed network"
+  description       = "HTTPS, and HTTP to be redirected"
   cidr_ipv4         = each.value.cidr
   from_port         = each.value.port
   to_port           = each.value.port
@@ -187,7 +187,7 @@ resource "aws_vpc_security_group_ingress_rule" "service_from_service" {
 
 resource "aws_vpc_security_group_egress_rule" "service_all" {
   security_group_id = aws_security_group.service.id
-  description       = "Snowflake, GHCR, the advertising API and AWS APIs"
+  description       = "Snowflake, GHCR, Discord and AWS APIs"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }

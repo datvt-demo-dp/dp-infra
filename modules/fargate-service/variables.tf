@@ -54,8 +54,9 @@ variable "enable_execute_command" {
   description = <<-EOT
     Allow `aws ecs execute-command` into a running task.
 
-    Invaluable when a pipeline misbehaves in nonprod. It is a shell inside a
-    task that can read the environment's secrets, so prod leaves it off.
+    Invaluable when a pipeline misbehaves, and scripts/db.sh reaches the private
+    database through it. It is also a shell inside a task that can read the
+    environment's secrets: a real prod would leave it off.
   EOT
   type        = bool
   default     = false

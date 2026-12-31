@@ -14,6 +14,6 @@ output "dbt_artifacts_bucket" {
 }
 
 output "airflow_bucket" {
-  description = "Bucket holding the Airflow DAG bundle and its remote task logs."
+  description = "Bucket holding Airflow's remote task logs."
   value       = aws_s3_bucket.this["airflow"].id
 }
