@@ -18,6 +18,12 @@ output "master_secret_arn" {
   value       = aws_secretsmanager_secret.master.arn
 }
 
+output "master_password" {
+  description = "The master password, for modules that build their own connection from it. Passed on directly: reading it back from the secret fails on a new environment, where the secret is empty until the database exists."
+  value       = random_password.master.result
+  sensitive   = true
+}
+
 output "identifier" {
   description = "The instance identifier."
   value       = aws_db_instance.this.identifier

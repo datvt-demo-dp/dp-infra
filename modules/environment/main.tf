@@ -388,7 +388,7 @@ module "airflow" {
   database_host     = module.database.address
   database_port     = module.database.port
   database_username = "dbadmin"
-  database_password = jsondecode(data.aws_secretsmanager_secret_version.database_master.secret_string)["password"]
+  database_password = module.database.master_password
 
   logs_bucket       = module.buckets.airflow_bucket
   dag_bundle_bucket = module.buckets.airflow_bucket
@@ -421,10 +421,6 @@ module "airflow" {
   tags                        = local.tags
 }
 
-data "aws_secretsmanager_secret_version" "database_master" {
-  secret_id = module.database.master_secret_arn
-}
-
 module "metabase" {
   source = "../metabase"
 
@@ -447,7 +443,7 @@ module "metabase" {
   database_host     = module.database.address
   database_port     = module.database.port
   database_username = "dbadmin"
-  database_password = jsondecode(data.aws_secretsmanager_secret_version.database_master.secret_string)["password"]
+  database_password = module.database.master_password
 
   cpu                    = var.metabase_cpu
   memory                 = var.metabase_memory
