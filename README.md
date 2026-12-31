@@ -279,7 +279,8 @@ per GB-month.
 Roughly **$309/month** for both, excluding Snowflake credits. Everything runs
 around the clock. `make sleep ENV=nonprod` takes the three Fargate services to
 zero until `make wake`, but RDS and the ALB are still billed, and sleeping for
-more than about five hours invalidates the replication slot.
+more than about five hours invalidates the replication slot. Discord gets an alert
+that Airflow is not running, and another when it is back.
 
 **This is not a free-tier deployment.** The twelve-month free tier covers 750
 hours of a `db.t3`/`db.t4g.micro` RDS instance, which pays for nonprod's database

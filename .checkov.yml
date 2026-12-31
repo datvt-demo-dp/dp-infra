@@ -124,8 +124,8 @@ skip-check:
   - CKV_AWS_21   # S3 versioning
 
   # Container Insights is per-metric billing on a cluster whose services are
-  # counted in single digits; CloudWatch alarms on RunningTaskCount cover what
-  # it would be used for.
+  # counted in single digits. It is on in prod only; the alarm on Airflow's core
+  # task uses a free metric, so it works without it.
   - CKV_AWS_65   # ECS Container Insights
 
   # Flow logs need a log group or bucket of their own and are priced per GB

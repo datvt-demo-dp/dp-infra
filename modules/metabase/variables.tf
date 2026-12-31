@@ -124,7 +124,7 @@ variable "cpu_architecture" {
 }
 
 variable "enable_execute_command" {
-  description = "Allow a shell into the running task. On in nonprod."
+  description = "Allow a shell into the running task."
   type        = bool
   default     = false
 }

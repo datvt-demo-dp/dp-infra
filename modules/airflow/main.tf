@@ -539,17 +539,21 @@ module "core_service" {
   load_balancer          = null
 }
 
-# A scheduler that has stopped heartbeating stops scheduling, and nothing else
-# notices: the UI stays up and the DAGs simply never run. This is the alarm that
-# catches it.
+# When this task is not running, nothing else notices: the UI stays up and the
+# DAGs simply never run. This is the alarm that catches it.
+#
+# ECS reports the service's CPU use once a minute for each running task, at no
+# charge, so the number of samples says whether a task is running. No samples
+# means none is, which is why missing data counts as breaching. The metric made
+# for this, RunningTaskCount, exists only with Container Insights.
 resource "aws_cloudwatch_metric_alarm" "core_service_down" {
   alarm_name          = "${var.environment}-airflow-core-not-running"
   comparison_operator = "LessThanThreshold"
   evaluation_periods  = 2
-  metric_name         = "RunningTaskCount"
-  namespace           = "ECS/ContainerInsights"
+  metric_name         = "CPUUtilization"
+  namespace           = "AWS/ECS"
   period              = 300
-  statistic           = "Average"
+  statistic           = "SampleCount"
   threshold           = 1
   treat_missing_data  = "breaching"
   alarm_description   = "Airflow's scheduler, DAG processor and triggerer are not running."

@@ -52,7 +52,7 @@ variable "allow_destructive_operations" {
 }
 
 variable "enable_execute_command" {
-  description = "Allow `aws ecs execute-command` into running tasks. On in nonprod only."
+  description = "Allow `aws ecs execute-command` into running tasks, and the database tunnel through them."
   type        = bool
   default     = false
 }
