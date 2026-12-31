@@ -78,8 +78,8 @@ locals {
         }
       ]
 
-      # Read-only where the workload allows it. dlt and dbt both write their
-      # working directories, so they are given a writable /tmp instead.
+      # Off unless a container asks for it, and none does today. One that does
+      # gets a writable volume at /tmp, which Fargate hands over owned by root.
       readonlyRootFilesystem = container.readonly_root_filesystem
       mountPoints = container.readonly_root_filesystem ? [
         { sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }

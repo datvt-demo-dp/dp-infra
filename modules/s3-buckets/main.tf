@@ -2,8 +2,8 @@
 #
 #   dbt-artifacts   the deployed manifest, so a pull request's slim build can
 #                   defer to what is actually deployed, plus the docs site.
-#   airflow         the DAG bundle and Airflow's remote task logs, which must
-#                   outlive the Fargate task that wrote them.
+#   airflow         Airflow's remote task logs, which must outlive the Fargate
+#                   task that wrote them. DAGs are baked into the image.
 
 terraform {
   required_version = ">= 1.9"

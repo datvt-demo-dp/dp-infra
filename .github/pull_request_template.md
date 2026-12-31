@@ -10,7 +10,7 @@ did not do before? -->
 ## The plan
 
 <!-- CI posts a plan for nonprod and updates the comment in place. Prod is not
-planned until envs/prod/terraform.tfvars is filled in. -->
+planned, because it is not deployed. -->
 
 - [ ] I have read the plan for **nonprod**
 - [ ] Nothing in it destroys or replaces something I did not intend

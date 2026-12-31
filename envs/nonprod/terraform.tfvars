@@ -42,13 +42,9 @@ github_oidc_provider_arn = "arn:aws:iam::117889972268:oidc-provider/token.action
 
 # --- public access ----------------------------------------------------------
 #
-# Open to the internet, deliberately. Until now this list was the entire access
-# control, because the load balancer served plain HTTP and Airflow ran
-# SimpleAuthManager with every user an admin. Both of those are gone: TLS
-# terminates at the load balancer with a certificate for `*.datvt.me`, port 80
-# only redirects, and Airflow has real accounts with roles. The IP allow-list
-# was never real security -- it was a stand-in for the authentication that now
-# exists -- and a dynamic address made it unworkable besides.
+# Open to the internet, deliberately. TLS terminates at the load balancer with a
+# certificate for `*.datvt.me`, port 80 only redirects, and both UIs need a
+# login. An IP allow-list would not work: the operator's address is dynamic.
 certificate_domain  = "*.datvt.me"
 airflow_hostname    = "airflow-nonprod.datvt.me"
 metabase_hostname   = "metabase-nonprod.datvt.me"

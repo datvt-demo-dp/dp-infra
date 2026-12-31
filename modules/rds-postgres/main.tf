@@ -1,12 +1,12 @@
 # One Postgres instance per environment, holding three logical databases:
 #
-#   appdb     the simulated application database the CDC pipeline replicates
+#   appdb     the application database the CDC pipeline replicates
 #   airflow   Airflow's metadata database
 #   metabase  Metabase's own application database
 #
-# Three instances would be tidier and would cost three times as much. They are
-# separated by database and by role, which is the separation that matters: the
-# replication user can read the WAL and nothing else.
+# Three instances would be tidier and would cost three times as much. The
+# databases are separate, but the login is not: Airflow, Metabase and the CDC
+# pipeline all connect as the master user.
 
 terraform {
   required_version = ">= 1.9"
