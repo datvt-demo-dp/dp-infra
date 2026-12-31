@@ -24,11 +24,6 @@ output "task_execution_role_arn" {
   value       = aws_iam_role.task_execution.arn
 }
 
-output "ghcr_secret_arn" {
-  description = "Secret holding the GHCR pull credentials. Populate it by hand."
-  value       = aws_secretsmanager_secret.ghcr.arn
-}
-
 output "task_execution_role_name" {
   description = <<-EOT
     The task execution role's name, for modules that create their own injected

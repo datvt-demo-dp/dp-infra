@@ -61,17 +61,16 @@ module "ingestion_task" {
   source   = "../ecs-task-definition"
   for_each = local.ingestion_pipelines
 
-  name_prefix              = var.environment
-  task_name                = "ingest-${each.key}"
-  aws_region               = data.aws_region.current.region
-  cpu                      = lookup(each.value, "cpu", var.ingestion_cpu)
-  memory                   = lookup(each.value, "memory", var.ingestion_memory)
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = module.cluster.task_execution_role_arn
-  task_role_arn            = aws_iam_role.ingestion.arn
-  registry_credentials_arn = module.cluster.ghcr_secret_arn
-  log_group_name           = module.cluster.log_group_name
-  tags                     = local.tags
+  name_prefix        = var.environment
+  task_name          = "ingest-${each.key}"
+  aws_region         = data.aws_region.current.region
+  cpu                = lookup(each.value, "cpu", var.ingestion_cpu)
+  memory             = lookup(each.value, "memory", var.ingestion_memory)
+  cpu_architecture   = var.cpu_architecture
+  execution_role_arn = module.cluster.task_execution_role_arn
+  task_role_arn      = aws_iam_role.ingestion.arn
+  log_group_name     = module.cluster.log_group_name
+  tags               = local.tags
 
   containers = [
     {

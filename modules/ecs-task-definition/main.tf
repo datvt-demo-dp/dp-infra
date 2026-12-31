@@ -28,10 +28,6 @@ locals {
       command    = container.command
       entryPoint = container.entry_point
 
-      repositoryCredentials = var.registry_credentials_arn == null ? null : {
-        credentialsParameter = var.registry_credentials_arn
-      }
-
       portMappings = [
         for port in container.ports : {
           containerPort = port

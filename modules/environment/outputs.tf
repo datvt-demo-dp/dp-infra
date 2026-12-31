@@ -42,11 +42,6 @@ output "github_deploy_role_arn" {
   value       = module.github_oidc.deploy_role_arn
 }
 
-output "ghcr_secret_arn" {
-  description = "Secret holding the GHCR pull credentials. Populate it before the first deploy."
-  value       = module.cluster.ghcr_secret_arn
-}
-
 output "secrets_to_populate" {
   description = "Secrets seeded with a placeholder that must be filled in by hand."
   value       = module.secrets.secret_arns
@@ -106,5 +101,13 @@ output "airflow_admin" {
   value = {
     username            = module.airflow.admin_username
     password_secret_arn = module.airflow.admin_password_secret_arn
+  }
+}
+
+output "metabase_admin" {
+  description = "Metabase admin email and the secret holding its generated password."
+  value = {
+    email               = module.metabase.admin_email
+    password_secret_arn = module.metabase.admin_password_secret_arn
   }
 }

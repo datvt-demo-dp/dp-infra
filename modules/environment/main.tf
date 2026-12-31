@@ -39,9 +39,9 @@ locals {
   })
 
   image_repositories = {
-    ingestion = "ghcr.io/${var.github_owner}/data-platform-pipelines/ingestion"
-    airflow   = "ghcr.io/${var.github_owner}/data-platform-pipelines/airflow"
-    dbt       = "ghcr.io/${var.github_owner}/data-platform-dbt"
+    ingestion = "ghcr.io/${var.github_owner}/dp-pipelines/ingestion"
+    airflow   = "ghcr.io/${var.github_owner}/dp-pipelines/airflow"
+    dbt       = "ghcr.io/${var.github_owner}/dp-dbt"
   }
 
   # The deployed images: the repository, plus the tag the last deploy saved.
@@ -135,8 +135,7 @@ module "cluster" {
     [module.database.master_secret_arn],
   )
 
-  secret_recovery_window_days = var.allow_destructive_operations ? 0 : 7
-  tags                        = local.tags
+  tags = local.tags
 }
 
 module "load_balancer" {
@@ -274,17 +273,16 @@ resource "aws_iam_role_policy_attachment" "dbt_exec" {
 module "dbt_task" {
   source = "../ecs-task-definition"
 
-  name_prefix              = var.environment
-  task_name                = "dbt-runner"
-  aws_region               = data.aws_region.current.region
-  cpu                      = var.dbt_cpu
-  memory                   = var.dbt_memory
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = module.cluster.task_execution_role_arn
-  task_role_arn            = aws_iam_role.dbt.arn
-  registry_credentials_arn = module.cluster.ghcr_secret_arn
-  log_group_name           = module.cluster.log_group_name
-  tags                     = local.tags
+  name_prefix        = var.environment
+  task_name          = "dbt-runner"
+  aws_region         = data.aws_region.current.region
+  cpu                = var.dbt_cpu
+  memory             = var.dbt_memory
+  cpu_architecture   = var.cpu_architecture
+  execution_role_arn = module.cluster.task_execution_role_arn
+  task_role_arn      = aws_iam_role.dbt.arn
+  log_group_name     = module.cluster.log_group_name
+  tags               = local.tags
 
   containers = [
     {
@@ -368,18 +366,17 @@ resource "aws_service_discovery_service" "airflow_api" {
 module "airflow" {
   source = "../airflow"
 
-  environment              = var.environment
-  image                    = local.images.airflow
-  vpc_id                   = module.network.vpc_id
-  subnet_ids               = module.network.public_subnet_ids
-  security_group_id        = module.network.service_security_group_id
-  ecs_cluster_arn          = module.cluster.cluster_arn
-  ecs_cluster_name         = module.cluster.cluster_name
-  execution_role_arn       = module.cluster.task_execution_role_arn
-  execution_role_name      = module.cluster.task_execution_role_name
-  registry_credentials_arn = module.cluster.ghcr_secret_arn
-  log_group_name           = module.cluster.log_group_name
-  log_group_arn            = module.cluster.log_group_arn
+  environment         = var.environment
+  image               = local.images.airflow
+  vpc_id              = module.network.vpc_id
+  subnet_ids          = module.network.public_subnet_ids
+  security_group_id   = module.network.service_security_group_id
+  ecs_cluster_arn     = module.cluster.cluster_arn
+  ecs_cluster_name    = module.cluster.cluster_name
+  execution_role_arn  = module.cluster.task_execution_role_arn
+  execution_role_name = module.cluster.task_execution_role_name
+  log_group_name      = module.cluster.log_group_name
+  log_group_arn       = module.cluster.log_group_arn
 
   https_listener_arn        = module.load_balancer.https_listener_arn
   hostname                  = var.airflow_hostname
@@ -445,6 +442,8 @@ module "metabase" {
   hostname           = var.metabase_hostname
   rule_priority      = 200
 
+  admin_email = var.metabase_admin_email
+
   database_host     = module.database.address
   database_port     = module.database.port
   database_username = "dbadmin"
@@ -468,7 +467,7 @@ module "github_oidc" {
   environment         = var.environment
   github_owner        = var.github_owner
   github_ids          = var.github_ids
-  github_repositories = ["data-platform-pipelines", "data-platform-dbt"]
+  github_repositories = ["dp-pipelines", "dp-dbt"]
   allowed_branches    = var.deploy_branches
   allow_pull_requests = var.allow_pull_request_deploys
   oidc_provider_arn   = var.github_oidc_provider_arn

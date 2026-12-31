@@ -60,6 +60,11 @@ variable "rule_priority" {
   default     = 200
 }
 
+variable "admin_email" {
+  description = "Login of the admin account created on the first start."
+  type        = string
+}
+
 variable "database_host" {
   description = "RDS hostname."
   type        = string
@@ -139,7 +144,7 @@ variable "tags" {
 variable "execution_role_name" {
   description = <<-EOT
     Name of the ECS task execution role, so this module can grant it read access
-    to the database password it creates.
+    to the secrets it creates.
   EOT
   type        = string
 }

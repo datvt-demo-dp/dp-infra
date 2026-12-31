@@ -1,8 +1,4 @@
-# The environment's ECS cluster, its log group and the GHCR pull credentials.
-#
-# Images live in GitHub Container Registry rather than ECR, so ECS needs a
-# registry credential to pull them. The secret is created here and populated
-# once, by hand, with a read-only GitHub token; Terraform never sees its value.
+# The environment's ECS cluster, its log group and the task execution role.
 
 terraform {
   required_version = ">= 1.9"
@@ -44,29 +40,6 @@ resource "aws_cloudwatch_log_group" "tasks" {
   tags = var.tags
 }
 
-# Populated out of band with {"username": "<github-user>", "password": "<PAT>"}.
-# A classic token with `read:packages` only; `ignore_changes` keeps Terraform
-# from reporting a diff against the placeholder for ever.
-resource "aws_secretsmanager_secret" "ghcr" {
-  name_prefix             = "${var.name_prefix}/ghcr/pull-"
-  description             = "Read-only GHCR credentials for ECS image pulls"
-  recovery_window_in_days = var.secret_recovery_window_days
-
-  tags = var.tags
-}
-
-resource "aws_secretsmanager_secret_version" "ghcr_placeholder" {
-  secret_id = aws_secretsmanager_secret.ghcr.id
-  secret_string = jsonencode({
-    username = "replace-me"
-    password = "replace-me"
-  })
-
-  lifecycle {
-    ignore_changes = [secret_string]
-  }
-}
-
 # --- task execution role ----------------------------------------------------
 # What the ECS *agent* may do: pull the image, read the secrets it injects and
 # write the log stream. Distinct from the task role, which is what the
@@ -100,7 +73,7 @@ data "aws_iam_policy_document" "task_execution_secrets" {
   statement {
     sid       = "ReadInjectedSecrets"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = concat([aws_secretsmanager_secret.ghcr.arn], var.readable_secret_arns)
+    resources = var.readable_secret_arns
   }
 
   statement {

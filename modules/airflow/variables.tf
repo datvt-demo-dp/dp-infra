@@ -38,11 +38,6 @@ variable "execution_role_arn" {
   type        = string
 }
 
-variable "registry_credentials_arn" {
-  description = "Secret holding the GHCR pull credentials."
-  type        = string
-}
-
 variable "log_group_name" {
   description = "CloudWatch log group for the Airflow containers."
   type        = string

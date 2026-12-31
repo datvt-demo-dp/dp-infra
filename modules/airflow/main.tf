@@ -301,17 +301,16 @@ resource "aws_iam_role_policy_attachment" "exec" {
 module "init_task" {
   source = "../ecs-task-definition"
 
-  name_prefix              = var.environment
-  task_name                = "airflow-init"
-  aws_region               = data.aws_region.current.region
-  cpu                      = "512"
-  memory                   = "1024"
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = var.execution_role_arn
-  task_role_arn            = aws_iam_role.task.arn
-  registry_credentials_arn = var.registry_credentials_arn
-  log_group_name           = var.log_group_name
-  tags                     = var.tags
+  name_prefix        = var.environment
+  task_name          = "airflow-init"
+  aws_region         = data.aws_region.current.region
+  cpu                = "512"
+  memory             = "1024"
+  cpu_architecture   = var.cpu_architecture
+  execution_role_arn = var.execution_role_arn
+  task_role_arn      = aws_iam_role.task.arn
+  log_group_name     = var.log_group_name
+  tags               = var.tags
 
   containers = [
     {
@@ -404,17 +403,16 @@ locals {
 module "api_server_task" {
   source = "../ecs-task-definition"
 
-  name_prefix              = var.environment
-  task_name                = "airflow-api-server"
-  aws_region               = data.aws_region.current.region
-  cpu                      = var.api_server_cpu
-  memory                   = var.api_server_memory
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = var.execution_role_arn
-  task_role_arn            = aws_iam_role.task.arn
-  registry_credentials_arn = var.registry_credentials_arn
-  log_group_name           = var.log_group_name
-  tags                     = var.tags
+  name_prefix        = var.environment
+  task_name          = "airflow-api-server"
+  aws_region         = data.aws_region.current.region
+  cpu                = var.api_server_cpu
+  memory             = var.api_server_memory
+  cpu_architecture   = var.cpu_architecture
+  execution_role_arn = var.execution_role_arn
+  task_role_arn      = aws_iam_role.task.arn
+  log_group_name     = var.log_group_name
+  tags               = var.tags
 
   containers = [
     {
@@ -486,17 +484,16 @@ module "api_server_service" {
 module "core_task" {
   source = "../ecs-task-definition"
 
-  name_prefix              = var.environment
-  task_name                = "airflow-core"
-  aws_region               = data.aws_region.current.region
-  cpu                      = var.core_cpu
-  memory                   = var.core_memory
-  cpu_architecture         = var.cpu_architecture
-  execution_role_arn       = var.execution_role_arn
-  task_role_arn            = aws_iam_role.task.arn
-  registry_credentials_arn = var.registry_credentials_arn
-  log_group_name           = var.log_group_name
-  tags                     = var.tags
+  name_prefix        = var.environment
+  task_name          = "airflow-core"
+  aws_region         = data.aws_region.current.region
+  cpu                = var.core_cpu
+  memory             = var.core_memory
+  cpu_architecture   = var.cpu_architecture
+  execution_role_arn = var.execution_role_arn
+  task_role_arn      = aws_iam_role.task.arn
+  log_group_name     = var.log_group_name
+  tags               = var.tags
 
   containers = [
     {

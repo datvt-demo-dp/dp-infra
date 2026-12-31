@@ -101,11 +101,8 @@ jobs:
           soft_fail: false
 
       - if: always()
-        # Code scanning, like branch protection, is a paid feature for private
-        # repositories, so on the free plan this step returns "Resource not
-        # accessible by integration" and nothing else. The scan above is what
-        # decides this job; publishing its result is a bonus that must not fail
-        # it. Remove continue-on-error once the plan allows code scanning.
+        # The scan above is what decides this job. Publishing its result is a bonus
+        # that must not fail it: a fork's pull request may not write here.
         continue-on-error: true
         uses: github/codeql-action/upload-sarif@v3
         with:

@@ -10,7 +10,7 @@ variable "aws_region" {
 variable "github_owner" {
   description = "GitHub organization owning the repositories and the GHCR images."
   type        = string
-  default     = "il-demo-datvt"
+  default     = "datvt-demo-dp"
 }
 
 variable "image_tag" {
@@ -75,7 +75,7 @@ variable "cpu_architecture" {
     and the task looks like a crash loop with nothing in it to read.
 
     To move to ARM64, add `platforms: linux/arm64` to the build steps in
-    data-platform-pipelines and data-platform-dbt first, then change this.
+    dp-pipelines and dp-dbt first, then change this.
   EOT
   type        = string
   default     = "X86_64"

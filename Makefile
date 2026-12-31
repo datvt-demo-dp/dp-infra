@@ -106,7 +106,6 @@ secrets: ## Fill $(ENV)'s secrets from .keys/, after the apply that created them
 		./scripts/set-secret.sh $(ENV) snowflake-$$name-private-key $(KEYS)/snowflake_$${name}_key.p8 || exit 1; \
 	done
 	@./scripts/set-secret.sh $(ENV) discord-webhook-url $(KEYS)/discord_webhook_url
-	@./scripts/set-secret.sh $(ENV) ghcr/pull $(KEYS)/ghcr.json
 
 .PHONY: airflow-init
 airflow-init: ## Create the databases and migrate Airflow's schema in $(ENV)

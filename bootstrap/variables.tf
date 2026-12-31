@@ -19,13 +19,13 @@ variable "state_bucket_prefix" {
 variable "github_owner" {
   description = "GitHub organization owning the repositories."
   type        = string
-  default     = "il-demo-datvt"
+  default     = "datvt-demo-dp"
 }
 
 variable "terraform_repository" {
   description = "Repository whose workflows may assume the Terraform role."
   type        = string
-  default     = "data-platform-infra"
+  default     = "dp-infra"
 }
 
 variable "create_oidc_provider" {
@@ -58,7 +58,7 @@ variable "github_ids" {
   default = {
     owner = "369951446"
     repositories = {
-      "data-platform-infra" = "1499752471"
+      "dp-infra" = "1518920679"
     }
   }
 }

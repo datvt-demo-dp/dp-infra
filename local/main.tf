@@ -148,12 +148,11 @@ module "secrets" {
 module "cluster" {
   source = "../modules/ecs-cluster"
 
-  name_prefix                 = local.environment
-  container_insights          = false
-  log_retention_days          = 1
-  readable_secret_arns        = module.secrets.all_secret_arns
-  secret_recovery_window_days = 0
-  tags                        = local.tags
+  name_prefix          = local.environment
+  container_insights   = false
+  log_retention_days   = 1
+  readable_secret_arns = module.secrets.all_secret_arns
+  tags                 = local.tags
 }
 
 # The developer's own Snowflake key, created with scripts/snowflake-developer.sql.

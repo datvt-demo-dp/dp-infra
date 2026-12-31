@@ -337,3 +337,9 @@ variable "dbt_as_of_date" {
   type        = string
   default     = ""
 }
+
+variable "metabase_admin_email" {
+  description = "Login of Metabase's admin account. A label: Metabase sends no email here."
+  type        = string
+  default     = "admin@example.com"
+}

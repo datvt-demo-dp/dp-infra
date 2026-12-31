@@ -38,11 +38,6 @@ output "github_deploy_role_arn" {
   value       = module.environment.github_deploy_role_arn
 }
 
-output "ghcr_secret_arn" {
-  description = "Populate this with a read-only GHCR token before the first deploy."
-  value       = module.environment.ghcr_secret_arn
-}
-
 output "secrets_to_populate" {
   description = "Secrets seeded with placeholders that must be filled in by hand."
   value       = module.environment.secrets_to_populate
@@ -86,4 +81,9 @@ output "airflow_admin" {
 output "airflow_admin_password_secret_arn" {
   description = "Secret holding the generated Airflow admin password."
   value       = module.environment.airflow_admin.password_secret_arn
+}
+
+output "metabase_admin_password_secret_arn" {
+  description = "Secret holding the generated Metabase admin password."
+  value       = module.environment.metabase_admin.password_secret_arn
 }

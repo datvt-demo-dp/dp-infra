@@ -1,12 +1,12 @@
-# data-platform-infra
+# dp-infra
 
 Terraform for the AWS and Snowflake sides of the data platform.
 
 | Repository | Holds |
 | --- | --- |
-| **`data-platform-infra`** | this repository |
-| [`data-platform-pipelines`](https://github.com/il-demo-datvt/data-platform-pipelines) | dlt ingestion and Airflow DAGs |
-| [`data-platform-dbt`](https://github.com/il-demo-datvt/data-platform-dbt) | dbt models, tests, the dbt-runner image |
+| **`dp-infra`** | this repository |
+| [`dp-pipelines`](https://github.com/datvt-demo-dp/dp-pipelines) | dlt ingestion and Airflow DAGs |
+| [`dp-dbt`](https://github.com/datvt-demo-dp/dp-dbt) | dbt models, tests, the dbt-runner image |
 
 ## What it builds
 
@@ -50,8 +50,7 @@ modules/
   network/                       VPC, subnets, security groups, S3 endpoint
   alb/                           one load balancer, a listener per UI
   rds-postgres/                  one instance, three logical databases
-  ecs-cluster/                   cluster, log group, GHCR credentials,
-                                 execution role
+  ecs-cluster/                   cluster, log group, execution role
   ecs-task-definition/           reusable; Terraform owns it, deploys choose
                                  the image tag
   fargate-service/               service, target group, listener, Cloud Map
@@ -134,7 +133,8 @@ What carries the load now:
   nothing;
 * Airflow's FAB auth manager, with real accounts and roles, replacing
   `SimpleAuthManager`;
-* Metabase's own login, which it always had.
+* Metabase's own login. A helper container claims the admin account as soon as
+  Metabase first starts, with a generated password.
 
 DNS is **not** in Route 53 — the domain is at an external registrar — so the
 certificate's validation record and the two host records are added by hand, once.
@@ -151,15 +151,28 @@ password; nothing behind it is unauthenticated.
 
 ## Getting it running
 
-The steps, for every environment, are in `interview/runbook.md`, in the folder
-that holds these repositories. Every variable and secret is in
-`interview/config.md` beside it.
+Once per account: `make bootstrap`, then `make keys`. Fill in
+`envs/<env>/terraform.tfvars` and `backend.hcl`, and the GitHub secrets
+[below](#secrets-and-variables). Then, for each environment:
+
+```bash
+make init
+make apply           # or push to `nonprod`
+make output          # the CNAMEs to add at the registrar
+make secrets         # from .keys/
+make airflow-init    # databases, Airflow's schema and its admin
+make wake            # restart the services with the real secrets
+```
+
+The images must exist and be public before the services can start: ECS pulls
+them from GHCR without a login. The generated admin passwords are in Secrets
+Manager; `make output` shows where.
 
 There is no replication bootstrap step. The first `ingest-app-db` run creates
 the publication and the slot and loads the initial snapshot, because Postgres
 exports a consistent snapshot only at the moment it creates the slot -- so the
 run that creates the slot is the only run that can load what came before it.
-`make ingest` above just runs that now instead of waiting for the hourly
+`make ingest` just runs that now instead of waiting for the hourly
 schedule.
 
 ## Local development
@@ -212,12 +225,8 @@ the evidence that Terraform and the deploys agree on what is live.
 feature/* ──PR──► nonprod ──(merge: apply nonprod)──► PR ──► main ──(apply prod: by hand)
 ```
 
-> **The prod approval gate is not active.** Required reviewers, branch
-> protection and rulesets are all paid features for private repositories, and
-> this organization is on the free plan — GitHub refuses them with HTTP 403 or
-> 422. The workflows are written as though the gate exists, because it should. A
-> paid GitHub plan, or public repositories, would make it real. Until then prod
-> is applied only by starting its workflow by hand.
+Prod is applied only by starting its workflow by hand, and it waits for an
+approval on the `prod` environment. Changes reach `main` through pull requests.
 
 A pull request runs format, validate, tflint and checkov, then plans
 nonprod and posts the plan as a comment it updates in place. A merge runs

@@ -18,6 +18,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
 }
 
@@ -34,6 +38,34 @@ resource "aws_secretsmanager_secret" "database_password" {
 resource "aws_secretsmanager_secret_version" "database_password" {
   secret_id     = aws_secretsmanager_secret.database_password.id
   secret_string = var.database_password
+}
+
+# --- the admin account ------------------------------------------------------
+#
+# Metabase hands the admin account to whoever opens it first, and this one is on
+# the internet. So the password is generated here, and a helper container claims
+# the account as soon as Metabase is up. See `create-admin.sh`.
+
+resource "random_password" "admin" {
+  length = 32
+  # Letters and digits only: the helper writes it into JSON with a shell script.
+  special     = false
+  min_lower   = 1
+  min_upper   = 1
+  min_numeric = 1
+}
+
+resource "aws_secretsmanager_secret" "admin_password" {
+  name_prefix             = "${var.environment}/metabase/admin-password-"
+  description             = "Metabase ${var.admin_email} account password for ${var.environment}"
+  recovery_window_in_days = var.secret_recovery_window_days
+
+  tags = var.tags
+}
+
+resource "aws_secretsmanager_secret_version" "admin_password" {
+  secret_id     = aws_secretsmanager_secret.admin_password.id
+  secret_string = random_password.admin.result
 }
 
 data "aws_iam_policy_document" "task_assume" {
@@ -78,9 +110,6 @@ module "task" {
   log_group_name     = var.log_group_name
   tags               = var.tags
 
-  # Metabase is pulled from Docker Hub, so no registry credential.
-  registry_credentials_arn = null
-
   containers = [
     {
       name  = "metabase"
@@ -111,6 +140,24 @@ module "task" {
       # Metabase's own readiness endpoint. The start period is generous because
       # a first boot runs its migrations before it answers anything.
       health_check_command = "curl --fail --silent http://localhost:3000/api/health || exit 1"
+    },
+    {
+      # Runs beside Metabase, claims the admin account and exits. Not essential,
+      # so its exit does not stop Metabase. On later starts it changes nothing.
+      name        = "create-admin"
+      image       = var.image
+      essential   = false
+      entry_point = ["/bin/sh", "-c"]
+      command     = [file("${path.module}/create-admin.sh")]
+
+      environment = {
+        ADMIN_EMAIL = var.admin_email
+        SITE_NAME   = "Data platform (${var.environment})"
+      }
+
+      secrets = {
+        ADMIN_PASSWORD = aws_secretsmanager_secret.admin_password.arn
+      }
     },
   ]
 }
@@ -147,9 +194,12 @@ module "service" {
 
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
-    sid       = "ReadMetabaseSecrets"
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [aws_secretsmanager_secret.database_password.arn]
+    sid     = "ReadMetabaseSecrets"
+    actions = ["secretsmanager:GetSecretValue"]
+    resources = [
+      aws_secretsmanager_secret.database_password.arn,
+      aws_secretsmanager_secret.admin_password.arn,
+    ]
   }
 }
 

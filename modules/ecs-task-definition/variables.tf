@@ -55,12 +55,6 @@ variable "task_role_arn" {
   default     = null
 }
 
-variable "registry_credentials_arn" {
-  description = "Secret holding the GHCR pull credentials. Null for a public image."
-  type        = string
-  default     = null
-}
-
 variable "log_group_name" {
   description = "CloudWatch log group for the containers."
   type        = string

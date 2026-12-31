@@ -27,12 +27,6 @@ variable "readable_secret_arns" {
   default     = []
 }
 
-variable "secret_recovery_window_days" {
-  description = "Days Secrets Manager keeps a deleted secret. 0 so a rebuild can reuse the name."
-  type        = number
-  default     = 0
-}
-
 variable "tags" {
   description = "Tags applied to every resource."
   type        = map(string)

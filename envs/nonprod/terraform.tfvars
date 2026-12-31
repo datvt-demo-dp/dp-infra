@@ -58,8 +58,8 @@ airflow_admin_email = "admin@example.com"
 github_ids = {
   owner = "369951446"
   repositories = {
-    "data-platform-infra"     = "1499752471"
-    "data-platform-pipelines" = "1499752718"
-    "data-platform-dbt"       = "1499752805"
+    "dp-infra"     = "1518920679"
+    "dp-pipelines" = "1518920737"
+    "dp-dbt"       = "1518920789"
   }
 }
