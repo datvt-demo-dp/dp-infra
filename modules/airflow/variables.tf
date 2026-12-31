@@ -119,7 +119,7 @@ variable "database_password" {
 
     Passed rather than looked up because a data source would read it into the
     plan output. It is in Terraform state either way -- RDS generated it -- so
-    the runbook treats state as sensitive and rotates the password out of band.
+    the state bucket is private and encrypted.
   EOT
   type        = string
   sensitive   = true
@@ -225,7 +225,7 @@ variable "parallelism" {
 }
 
 variable "enable_execute_command" {
-  description = "Allow a shell into a running task. On in nonprod, off in prod."
+  description = "Allow a shell into a running task, and the database tunnel through it."
   type        = bool
   default     = false
 }

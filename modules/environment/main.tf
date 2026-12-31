@@ -329,9 +329,9 @@ resource "aws_service_discovery_private_dns_namespace" "this" {
   tags = local.tags
 }
 
-# The API server needs a private name as well as its public listener: task
-# runners report their state to it, and sending that over the public load
-# balancer would both leave the VPC and be refused by its security group.
+# The API server needs a private name as well as its public one: task runners
+# report their state to it, and that traffic should not leave the VPC to come
+# back through the public load balancer.
 resource "aws_service_discovery_service" "airflow_api" {
   name = "airflow-api"
 

@@ -1,5 +1,5 @@
-# Metabase on Fargate, behind its own listener port on the environment's load
-# balancer, with its application database in the shared RDS instance.
+# Metabase on Fargate, behind the environment's load balancer under its own host
+# name, with its application database in the shared RDS instance.
 #
 # The default H2 database is not used, and that is not a style preference: H2
 # lives on the container's own filesystem, so every Fargate deployment would

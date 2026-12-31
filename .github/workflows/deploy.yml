@@ -14,8 +14,8 @@ jobs:
   apply:
     name: Apply ${{ inputs.environment }}
     runs-on: ubuntu-latest
-    # The GitHub Environment is where the approval lives: `prod` names one so
-    # that a required reviewer can hold it once the GitHub plan allows that.
+    # The GitHub Environment is where the approval lives: `prod` has a required
+    # reviewer, `nonprod` has none.
     environment: ${{ inputs.environment }}
     permissions:
       contents: read

@@ -5,7 +5,8 @@
 # They otherwise run all the time, and a stopped environment stays stopped until
 # `wake`: Terraform ignores the desired count. RDS keeps writing WAL while
 # Airflow is down, so sleeping for more than about five hours invalidates the
-# replication slot.
+# replication slot. Sleeping also sets off the airflow-core-not-running alarm,
+# which clears after `wake`.
 set -euo pipefail
 
 ENVIRONMENT="${1:-}"

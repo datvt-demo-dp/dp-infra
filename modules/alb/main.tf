@@ -1,9 +1,6 @@
 # One application load balancer per environment, shared by the Airflow UI and
-# Metabase on separate listener ports.
-#
-# HTTP only: there is no custom domain and therefore no certificate, so the
-# allow-listed CIDR on the security group is the whole of the access control.
-# That is stated plainly rather than hidden, and the runbook says to narrow it.
+# Metabase. One HTTPS listener serves both, told apart by host name; port 80
+# only redirects to it.
 
 terraform {
   required_version = ">= 1.9"
@@ -26,8 +23,8 @@ resource "aws_lb" "this" {
   drop_invalid_header_fields = true
   enable_deletion_protection = var.enable_deletion_protection
 
-  # Airflow's UI and Metabase both set cookies scoped to the host; without this
-  # a browser can be handed a response for the other listener's app.
+  # Refuse requests that the load balancer and a target could read differently,
+  # which is how one user is handed another's response.
   desync_mitigation_mode = "defensive"
 
   tags = merge(var.tags, { Name = "${var.name_prefix}-data-platform" })

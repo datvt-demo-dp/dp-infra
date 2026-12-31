@@ -4,7 +4,7 @@ variable "name_prefix" {
 }
 
 variable "container_insights" {
-  description = "Container Insights. Useful, and billed per metric; off in nonprod."
+  description = "Container Insights. Useful, and billed per metric. No alarm depends on it."
   type        = bool
   default     = false
 }

@@ -39,9 +39,9 @@ skip-check:
   # deliberately, and the first thing to revisit if the logs show probing.
   - CKV2_AWS_28  # ALB protected by WAF
 
-  # Fargate tasks run in public subnets with public IPs and no inbound rules,
-  # because the alternative is a NAT gateway that costs more per month than
-  # everything else in the environment together. See modules/network/main.tf.
+  # Fargate tasks run in public subnets with public IPs, open only to the load
+  # balancer and each other, because the alternative is a NAT gateway at about
+  # $43 a month. See modules/network/main.tf.
   - CKV_AWS_333  # ECS service does not assign a public IP
 
   # Cross-region replication and PITR on the state bucket. Versioning plus a
@@ -58,9 +58,9 @@ skip-check:
   - CKV_AWS_356  # "*" resource for restrictable actions
 
   # Checkov's graph checks cannot follow `for_each = aws_s3_bucket.this`, so it
-  # reports two of the three buckets as having no public access block. All three
-  # do -- modules/s3-buckets/main.tf line 53 attaches one to every bucket in the
-  # map, and the bucket policies additionally deny non-TLS access.
+  # reports both buckets in modules/s3-buckets as having no public access block.
+  # They do: the module attaches one to every bucket in its map, and the bucket
+  # policies additionally deny non-TLS access.
   - CKV2_AWS_6   # S3 bucket has a public access block
 
   # Likewise for security groups: each one here is consumed by a *different*
@@ -79,8 +79,8 @@ skip-check:
   # (it needs the public internet and nothing inside the VPC), no DLQ (a lost
   # alert is re-sent by the alarm's next state change), no reserved concurrency
   # (the alarm set cannot produce a burst worth capping), no X-Ray and no code
-  # signing. Its only environment variable is the webhook's secret ARN, not the
-  # webhook.
+  # signing. The webhook URL is in its environment, encrypted with the default
+  # key: it can post to one channel and read nothing.
   - CKV_AWS_115  # Lambda concurrency limit
   - CKV_AWS_116  # Lambda dead letter queue
   - CKV_AWS_117  # Lambda inside a VPC
@@ -93,8 +93,8 @@ skip-check:
   - CKV_AWS_26   # SNS topic encrypted
 
   # Single-AZ, no enhanced monitoring, no Performance Insights CMK, no IAM
-  # database authentication. This is a db.t4g.micro holding simulated data that
-  # `dataplatform-seed` can regenerate; the ingestion path authenticates with
+  # database authentication. This is a small instance holding synthetic data that
+  # can be loaded again; the ingestion path authenticates with
   # the password in Secrets Manager because dlt's replication connection needs
   # a password, and IAM auth tokens expire after 15 minutes, which a long-lived
   # replication connection does not survive.
@@ -115,8 +115,8 @@ skip-check:
   - CKV_AWS_293  # database deletion protection
   - CKV_AWS_150  # load balancer deletion protection
 
-  # Retention is 30 days, not the year checkov asks for, and the task-log bucket
-  # expires at 90. A year of logs costs more than the compute that wrote them.
+  # Retention is 14 days in nonprod and 30 in prod, not the year checkov asks
+  # for, and the task-log bucket expires at 90. Nobody would read older logs.
   - CKV_AWS_338  # CloudWatch log retention of at least a year
 
   # Versioning is on for dbt-artifacts, which holds the manifests slim CI defers
@@ -124,8 +124,8 @@ skip-check:
   - CKV_AWS_21   # S3 versioning
 
   # Container Insights is per-metric billing on a cluster whose services are
-  # counted in single digits; CloudWatch alarms on RunningTaskCount cover what
-  # it would be used for.
+  # counted in single digits. It is on in prod only; the alarm on Airflow's core
+  # task uses a free metric, so it works without it.
   - CKV_AWS_65   # ECS Container Insights
 
   # Flow logs need a log group or bucket of their own and are priced per GB

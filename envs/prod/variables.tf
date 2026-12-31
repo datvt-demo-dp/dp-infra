@@ -43,7 +43,7 @@ variable "allow_destructive_operations" {
 }
 
 variable "enable_execute_command" {
-  description = "Allow a shell into running tasks. Nonprod only."
+  description = "Allow a shell into running tasks, and the database tunnel through them."
   type        = bool
   default     = false
 }
