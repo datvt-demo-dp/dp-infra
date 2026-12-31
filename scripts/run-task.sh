@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
 # Runs one of the environment's tasks by hand and tails its log.
 #
-# For the steps that happen once -- migrating Airflow's database -- and for reproducing a failed pipeline run without waiting
-# for the schedule.
-#
-# There is no replication bootstrap in that list any more: the first
-# `ingest-app-db` run creates the publication and the slot and lands the initial
-# snapshot itself.
+# For the steps that happen once -- migrating Airflow's database -- and for
+# reproducing a failed pipeline run without waiting for the schedule. CDC needs
+# no such step: the first `ingest-app-db` run sets replication up itself.
 set -euo pipefail
 
 usage() {

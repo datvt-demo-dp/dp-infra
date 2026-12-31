@@ -71,8 +71,7 @@ locals {
     #
     # `core.execution_api_server_url` is what a *task runner* reports its state
     # to. Its default is `{api.base_url}/execution/`, which would send that
-    # traffic out to the public load balancer -- whose security group admits
-    # only the allow-listed CIDRs, so every task would hang and then fail.
+    # traffic out to the internet and back through the public load balancer.
     # Pointing it at the API server's private DNS name keeps task execution
     # inside the VPC, where it belongs.
     AIRFLOW__API__BASE_URL                  = "https://${var.hostname}"
@@ -126,8 +125,8 @@ resource "aws_secretsmanager_secret_version" "sql_alchemy_conn" {
 # Generated here, like the RDS master password and the Fernet key, and for the
 # same reason: the init task needs it at the moment it creates the user, and
 # there is no earlier point at which a human could supply one. It is therefore
-# in the state file. The runbook says to change it from the Airflow UI after
-# the first login, which is the only thing that actually removes it from state.
+# in the state file. Changing it in the Airflow UI after the first login makes
+# the copy in state useless.
 
 resource "random_password" "admin" {
   length = 32
@@ -290,7 +289,7 @@ resource "aws_iam_role_policy_attachment" "exec" {
 }
 
 # --- initialisation task ----------------------------------------------------
-# Run once per environment, by hand or from the runbook, before the services
+# Run once per environment, with `make airflow-init`, before the services can
 # start. It creates the Airflow and Metabase databases -- RDS creates only
 # `appdb` -- and then migrates Airflow's schema.
 #
@@ -421,11 +420,6 @@ module "api_server_task" {
       command = ["api-server"]
       ports   = [8080]
       environment = merge(local.common_environment, {
-        # Real accounts, stored in Airflow's own database, with roles. This
-        # replaces SimpleAuthManager + ALL_ADMINS, which was not weak
-        # authentication but the absence of authentication, and which is why
-        # the load balancer's ingress CIDR used to be the only control.
-
         # TLS terminates at the load balancer, so the API server sees plain
         # HTTP and would otherwise build `http://` redirects -- which the
         # browser follows, the redirect listener bounces back to HTTPS, and

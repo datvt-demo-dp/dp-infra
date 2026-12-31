@@ -124,7 +124,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Add prod back once envs/prod/terraform.tfvars is filled in.
+        # Add prod once it is deployed.
         environment: [nonprod]
     steps:
       - uses: actions/checkout@v5

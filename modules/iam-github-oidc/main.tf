@@ -85,10 +85,10 @@ resource "aws_iam_role" "this" {
   tags = var.tags
 }
 
-# What a deploy actually needs: swap an image in a task definition, force a
-# service to redeploy, run a task by hand, read the secrets a `terraform plan`
-# touches, and move dbt artefacts in and out of S3. Not `ecs:*`, and nothing
-# that can create an IAM role.
+# What a deploy actually needs: swap an image in a task definition, save its tag,
+# force a service to redeploy, run a task by hand, read its log, and move dbt
+# artefacts in and out of S3. Not `ecs:*`, no secrets, and nothing that can
+# create an IAM role.
 data "aws_iam_policy_document" "deploy" {
   statement {
     sid = "DescribeAndRegisterTaskDefinitions"

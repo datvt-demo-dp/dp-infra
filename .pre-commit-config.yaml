@@ -10,8 +10,8 @@ repos:
       - id: check-merge-conflict
       - id: check-added-large-files
         args: [--maxkb=512]
-      # The one hook here that matters most: a private key committed to a
-      # private repository is still a private key that has to be rotated.
+      # The one hook here that matters most: this repository is public, and a
+      # private key pushed to it has to be rotated.
       - id: detect-private-key
 
   - repo: https://github.com/antonbabenko/pre-commit-terraform

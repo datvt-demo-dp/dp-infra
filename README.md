@@ -1,44 +1,34 @@
 # dp-infra
 
-Terraform for the AWS and Snowflake sides of the data platform.
-
-| Repository | Holds |
-| --- | --- |
-| **`dp-infra`** | this repository |
-| [`dp-pipelines`](https://github.com/datvt-demo-dp/dp-pipelines) | dlt ingestion and Airflow DAGs |
-| [`dp-dbt`](https://github.com/datvt-demo-dp/dp-dbt) | dbt models, tests, the dbt-runner image |
+Terraform for the AWS and Snowflake sides of the data platform. The
+[organization page](https://github.com/datvt-demo-dp) has the overview of the
+whole platform; this file explains how the infrastructure works.
 
 ## What it builds
 
-```
-                 GitHub Actions ──OIDC──► data-platform-terraform (plan/apply)
-                                └─OIDC──► <env>-github-deploy     (swap images)
+![AWS components of one environment](docs/aws-architecture.svg)
 
-┌──────────────────────── AWS, one VPC per environment ─────────────────────────┐
-│  ALB :80   ──► airflow-api      (Fargate)                                     │
-│  ALB :3000 ──► metabase         (Fargate)                                     │
-│                airflow-core     (Fargate: scheduler + dag-processor           │
-│                                  + triggerer in one task)                     │
-│                  │                                                            │
-│                  │ EcsRunTaskOperator, deferrable                             │
-│                  ├──► <env>-ingest-*     dlt: one task per pipeline           │
-│                  └──► <env>-dbt-runner   dbt build                            │
-│                                                                               │
-│  RDS Postgres (private subnets, rds.logical_replication=1)                    │
-│    appdb · airflow · metabase                                                  │
-│  S3: dbt-artifacts · airflow                    Secrets Manager                │
-│  SNS ──► Lambda ──► Discord                     CloudWatch Logs + alarms       │
-└───────────────────────────────────────┬───────────────────────────────────────┘
-                                        │ key-pair auth, internal stage
-┌───────────────────────── Snowflake, one database per environment ─────────────┐
-│  NONPROD / PROD                                                               │
-│    LANDING → RAW_HISTORY + SNAPSHOTS → STAGING → INTERMEDIATE → MARTS         │
-│  Warehouses: *_LOADING_WH · *_TRANSFORMING_WH · *_REPORTING_WH                │
-│  Roles:      *_LOADER · *_TRANSFORMER · *_REPORTER · *_ADMIN                  │
-│  Users:      SVC_DLT_* · SVC_DBT_* · SVC_METABASE_*   (key-pair only)         │
-│  Resource monitor caps the monthly credits                                     │
-└───────────────────────────────────────────────────────────────────────────────┘
-```
+The source is [`docs/aws-architecture.drawio`](docs/aws-architecture.drawio).
+Both environments have these same components; they differ in size and protection:
+
+| | nonprod | prod (not deployed) |
+| --- | --- | --- |
+| Network | `10.10.0.0/16` | `10.20.0.0/16` |
+| UIs | `airflow-nonprod`, `metabase-nonprod` `.datvt.me` | `airflow`, `metabase` `.datvt.me` |
+| Database | `db.t4g.micro`, 20 GiB, 1 day of backups | `db.t4g.small`, 50 GiB, 7 days of backups |
+| Container Insights | off | on |
+| Log retention | 14 days | 30 days |
+| Can be destroyed | yes | only after removing its protections |
+| Snowflake credits a month | 30 | 70 |
+
+On the Snowflake side, each environment is one database:
+
+| | |
+| --- | --- |
+| Schemas | `LANDING`, `RAW_HISTORY`, `SNAPSHOTS`, `STAGING`, `INTERMEDIATE`, `MARTS`, `DBT_TEST_FAILURES` |
+| Warehouses | `*_LOADING_WH`, `*_TRANSFORMING_WH`, `*_REPORTING_WH` |
+| Roles | `*_LOADER`, `*_TRANSFORMER`, `*_REPORTER`, `*_ADMIN` |
+| Users | `SVC_DLT_*`, `SVC_DBT_*`, `SVC_METABASE_*`, with key pairs only |
 
 ## Layout
 
@@ -48,13 +38,13 @@ bootstrap/     run once per account: state bucket, GitHub OIDC provider,
                state bucket cannot bootstrap itself.
 modules/
   network/                       VPC, subnets, security groups, S3 endpoint
-  alb/                           one load balancer, a listener per UI
+  alb/                           one load balancer, its certificate and HTTPS listener
   rds-postgres/                  one instance, three logical databases
   ecs-cluster/                   cluster, log group, execution role
   ecs-task-definition/           reusable; Terraform owns it, deploys choose
                                  the image tag
-  fargate-service/               service, target group, listener, Cloud Map
-  airflow/                       api-server + core, the init task, task role
+  fargate-service/               service, target group, host-name rule, Cloud Map
+  airflow/                       api-server + core services, the init task, task role
   metabase/                      service and its application database
   s3-buckets/                    two buckets, TLS-only, lifecycle
   secrets/                       placeholders Terraform never sees the value of
@@ -64,7 +54,10 @@ modules/
   environment/                   composes all of the above into one environment
 envs/nonprod/  envs/prod/        thin callers; the difference is terraform.tfvars
 local/                           a subset, against Floci, on a laptop
-scripts/                         key pairs, secrets, running a task by hand
+scripts/                         key pairs, secrets, the database tunnel, running a
+                                 task by hand, starting and stopping the services
+docs/                            the architecture diagram: edit the .drawio file at
+                                 app.diagrams.net, then export the .svg again
 ```
 
 `envs/nonprod` and `envs/prod` call the same `modules/environment` with
@@ -75,14 +68,15 @@ diverging configurations.
 ## The decisions worth arguing about
 
 **No NAT gateway.** Fargate tasks run in public subnets with public IPs and
-security groups that allow no inbound traffic except from the load balancer. A
-NAT gateway would cost more per month than every other resource in an
-environment put together, to buy an egress path these tasks do not need. The
-database is in private subnets with no route out at all.
+security groups that allow no inbound traffic except from the load balancer and
+each other. A NAT gateway would cost about $43 a month, twice what nonprod's
+database costs, to buy an egress path these tasks do not need. The database is in
+private subnets with no route out at all.
 
 **One RDS instance, three databases.** `appdb`, `airflow` and `metabase`.
-Three instances would be tidier and cost three times as much; the separation
-that matters is by database and by role, not by instance.
+Three instances would be tidier and cost three times as much. The trade-off is
+that they share one login, the master user: logical replication needs it, and
+Airflow and Metabase use it too.
 
 **Terraform owns the task definitions; deploys choose the image.** A deploy
 saves its image tag in Parameter Store (`/data-platform/<env>/images/<name>`),
@@ -91,9 +85,9 @@ follows the newest revision, so an apply keeps the deployed image and still
 applies every change to cpu, memory, roles, settings and secrets. Changing the
 settings of Airflow or Metabase restarts them.
 
-This used to be `ignore_changes = [container_definitions]`. That protected the
-image, but it also ignored settings and secrets: a removed secret was deleted
-while the live definition still listed it, and the container could not start.
+The simpler answer, `ignore_changes = [container_definitions]`, also hides every
+change to settings and secrets: remove a secret, and the live definition still
+lists it, so the container cannot start.
 
 **One task definition per ingestion pipeline.** They share an image, but each
 lists only its own settings and secrets, so one pipeline's missing secret cannot
@@ -106,9 +100,10 @@ secret. Apply that before the pipelines repository deploys the DAG.
 `replace-me`, and then ignores the value. The real value is written once by
 `scripts/set-secret.sh`. A Terraform state file is not an encrypted secret
 store, however carefully the bucket is configured. The exceptions are the values
-Terraform generates itself — the RDS password, the Airflow Fernet key, the
-advertising API key — which are in state because they have to be, and which the
-runbook says to rotate out of band.
+Terraform generates itself — the RDS password, the admin passwords, Airflow's
+Fernet and signing keys — and the Discord webhook, which it hands to the alarm
+Lambda. Those are in state, so the state bucket is private, encrypted and
+versioned.
 
 **Key-pair authentication for every Snowflake identity.** No passwords
 anywhere. Snowflake has been phasing out single-factor password authentication
@@ -116,13 +111,8 @@ for service users, and a password in a secret store is replayable by anybody who
 reads it.
 
 **TLS and a real login, instead of an IP allow-list.** The UIs are open to
-`0.0.0.0/0` on purpose. That used to be indefensible — the load balancer served
-plain HTTP and Airflow ran `SimpleAuthManager` with every user an admin, so the
-CIDR list really was the only control — but an allow-list was never security in
-the first place, only a stand-in for the authentication that did not exist. It
-also cannot work when the operator's address is dynamic.
-
-What carries the load now:
+`0.0.0.0/0` on purpose: the operator's address is dynamic, so an allow-list
+would not work. What protects them instead:
 
 * a wildcard ACM certificate on a single HTTPS listener, with host-header rules
   telling the two UIs apart (`airflow-nonprod.datvt.me`,
@@ -131,23 +121,22 @@ What carries the load now:
   clear text because somebody typed a hostname without a scheme;
 * an unmatched `Host` gets a 404, so the load balancer's own hostname exposes
   nothing;
-* Airflow's FAB auth manager, with real accounts and roles, replacing
-  `SimpleAuthManager`;
+* Airflow's FAB auth manager, with real accounts and roles;
 * Metabase's own login. A helper container claims the admin account as soon as
   Metabase first starts, with a generated password.
 
 DNS is **not** in Route 53 — the domain is at an external registrar — so the
-certificate's validation record and the two host records are added by hand, once.
+certificate's validation record and the two host records are added by hand. The
+host records change when an environment is rebuilt, with its load balancer.
 `terraform output certificate_validation_records` and `terraform output
 ui_dns_records` print exactly what to add. ACM reuses one validation record per
 domain per account and region, so a wildcard means that happens once rather than
 per hostname per environment.
 
 **What is still missing** is rate limiting on the two login pages, and managed
-rule coverage: there is no WAF, because a web ACL costs more per month than the
-load balancer. That is the honest weak point now, and `.checkov.yml` says so
-where it skips `CKV2_AWS_28`. Everything behind an open port requires a
-password; nothing behind it is unauthenticated.
+rule coverage: there is no WAF, to save the $6 to $10 a month a web ACL costs.
+That is the weakest point, and `.checkov.yml` says so where it skips
+`CKV2_AWS_28`.
 
 ## Getting it running
 
@@ -160,7 +149,7 @@ make init
 make apply           # or push to `nonprod`
 make output          # the CNAMEs to add at the registrar
 make secrets         # from .keys/
-make airflow-init    # databases, Airflow's schema and its admin
+make airflow-init    # databases for Airflow and Metabase, Airflow's schema and admin
 make wake            # restart the services with the real secrets
 ```
 
@@ -168,12 +157,13 @@ The images must exist and be public before the services can start: ECS pulls
 them from GHCR without a login. The generated admin passwords are in Secrets
 Manager; `make output` shows where.
 
-There is no replication bootstrap step. The first `ingest-app-db` run creates
-the publication and the slot and loads the initial snapshot, because Postgres
-exports a consistent snapshot only at the moment it creates the slot -- so the
-run that creates the slot is the only run that can load what came before it.
-`make ingest` just runs that now instead of waiting for the hourly
-schedule.
+There is no replication step: the first `ingest-app-db` run sets it up
+([why](https://github.com/datvt-demo-dp/dp-pipelines#there-is-no-cdc-setup-step)).
+`make ingest` runs it now instead of waiting for the hourly schedule.
+
+To reach the private database, `make db` opens `psql` and `make tunnel` keeps a
+port open for a database client. Both go through SSM and the running
+`airflow-core` task, so nothing is opened to the internet.
 
 ## Local development
 
@@ -210,7 +200,7 @@ same image, run the same way, with a real Postgres behind it.
 | checkov | `make security` | misconfiguration, against `.checkov.yml`'s documented skips |
 | Floci | `make local-apply` | that the modules actually create what they describe |
 | Plan | CI, on every pull request | what a change would do to nonprod |
-| Drift | CI, weekly | that the real infrastructure still matches the code |
+| Drift | CI, weekly | that nonprod still matches the code |
 
 Validating each module standalone matters because a module not called by any
 root is never reached by the roots' validation, and would rot unnoticed.
@@ -256,27 +246,29 @@ Repository variables:
 | --- | --- |
 | `TF_STATE_BUCKET` | from `bootstrap`'s output |
 | `AWS_REGION` | defaults to `ap-southeast-2` |
-| `ALLOWED_INGRESS_CIDR` | **narrow this** |
+| `ALLOWED_INGRESS_CIDR` | who can open the UIs: `0.0.0.0/0`, [on purpose](#the-decisions-worth-arguing-about) |
 
 ## What it costs
 
 Per environment, per month, at `ap-southeast-2` (Sydney) list prices, taken from
-the public price list rather than estimated: Fargate ARM is **$0.03885** per
-vCPU-hour and **$0.00426** per GB-hour, an ALB is **$0.0252** per hour plus
+the public price list rather than estimated: Fargate x86 is **$0.04856** per
+vCPU-hour and **$0.00532** per GB-hour, an ALB is **$0.0252** per hour plus
 **$0.008** per LCU-hour, RDS PostgreSQL Single-AZ is **$0.025** per hour for
-`db.t4g.micro` and **$0.051** for `db.t4g.small`, and gp3 storage is **$0.138**
-per GB-month.
+`db.t4g.micro` and **$0.051** for `db.t4g.small`, gp3 storage is **$0.138** per
+GB-month, and a public IPv4 address is **$0.005** per hour.
 
 | | nonprod | prod |
 | --- | --- | --- |
 | RDS (`db.t4g.micro` 20 GiB / `db.t4g.small` 50 GiB) | $21 | $44 |
 | ALB, assuming 1 LCU | $24 | $24 |
-| Airflow (api 0.5 vCPU + core 1 vCPU / 4 GiB) | $58 | $58 |
-| Metabase (1 vCPU / 2 GiB) | $35 | $35 |
+| Airflow (api 0.5 vCPU / 1 GiB + core 1 vCPU / 4 GiB) | $73 | $73 |
+| Metabase (1 vCPU / 2 GiB) | $43 | $43 |
+| Public IPv4 addresses (three services, two for the ALB) | $18 | $18 |
 | S3, CloudWatch, Secrets Manager, Lambda (estimated) | $4 | $6 |
-| **Always on** | **$142** | **$167** |
+| **Always on** | **$183** | **$208** |
 
-Roughly **$309/month** for both, excluding Snowflake credits. Everything runs
+Roughly **$391/month** for both, excluding Snowflake credits, the minutes the
+pipeline tasks run for, and prod's Container Insights metrics. Everything runs
 around the clock. `make sleep ENV=nonprod` takes the three Fargate services to
 zero until `make wake`, but RDS and the ALB are still billed, and sleeping for
 more than about five hours invalidates the replication slot.
@@ -290,11 +282,13 @@ The Snowflake side is capped separately by a resource monitor per environment �
 30 credits in nonprod, 70 in prod — which warns at 60% and 80%, refuses new
 queries at 95% and kills running ones at 100%.
 
-Three choices do most of that work: no NAT gateway, ARM64 Fargate everywhere,
-and `auto_suspend = 60` on every warehouse. The first is the largest — one NAT
-gateway in Sydney is $0.059 an hour, $43 a month before a byte goes through it,
-and $0.059 a GB after that. Instead the tasks run in public subnets with a
+Two choices keep it down: no NAT gateway, and `auto_suspend = 60` on every
+warehouse. The first is the larger — one NAT gateway in Sydney is $0.059 an hour,
+$43 a month before a byte goes through it, and $0.059 a GB after that. Instead the tasks run in public subnets with a
 public IP and a security group that admits nothing but the load balancer, S3
 traffic takes a **gateway** endpoint attached to both route tables — the one
 endpoint type with no hourly charge — and the database sits in private subnets
 with no route out at all.
+
+One saving is not taken: ARM64 Fargate is about 20% cheaper, some $23 a month per
+environment. The tasks run on x86 because CI builds amd64 images only.

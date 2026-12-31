@@ -2,9 +2,9 @@
 #
 # Deliberately without a NAT gateway. Fargate tasks run in public subnets with
 # a public IP and security groups that allow no inbound traffic except from the
-# load balancer; the database sits in private subnets with no route out at all.
-# A NAT gateway would cost more per month than every other resource in this
-# environment put together, to buy an egress path these tasks do not need.
+# load balancer and each other; the database sits in private subnets with no
+# route out at all. A NAT gateway would cost about $43 a month, twice what
+# nonprod's database costs, to buy an egress path these tasks do not need.
 
 terraform {
   required_version = ">= 1.9"
@@ -136,8 +136,7 @@ resource "aws_security_group" "alb" {
   }
 }
 
-# The two UIs are served on separate listener ports of one load balancer,
-# because without a custom domain a host-header rule has nothing to match on.
+# 443 serves both UIs, told apart by host name; 80 only redirects to it.
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   for_each = {
     for pair in setproduct(var.allowed_ingress_cidrs, var.ui_listener_ports) :
